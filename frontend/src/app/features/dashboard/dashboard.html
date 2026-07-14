@@ -1,0 +1,326 @@
+<alm-page-header
+  epic="Visão geral"
+  title="Dashboard consolidado"
+  subtitle="Visão única do balanço (ativo × passivo): duration líquida, sensibilidade à curva e cenários adversos sobre premissas versionadas."
+/>
+
+<alm-explainer title="Entenda o dashboard">
+  <p>
+    Reúne, em uma só tela, a situação do plano ao comparar o <strong>ativo</strong> (a carteira)
+    com o <strong>passivo</strong> (os benefícios a pagar), usando o conjunto de premissas
+    selecionado.
+  </p>
+  <p><strong>Como é calculado</strong></p>
+  <ul>
+    <li>
+      <strong>Valor presente (PV)</strong>: cada fluxo de caixa é trazido a valor de hoje pela
+      curva de juros das premissas.
+    </li>
+    <li><strong>Saldo patrimonial</strong> = PV dos ativos - PV dos passivos.</li>
+    <li><strong>Índice de cobertura</strong> = PV dos ativos ÷ PV dos passivos.</li>
+    <li>
+      <strong>Duration líquida</strong>: sensibilidade do saldo patrimonial a variações de juros, obtida
+      reprecificando o balanço com pequenos deslocamentos da curva.
+    </li>
+    <li>
+      <strong>Cenários e sensibilidade</strong>: o balanço é recalculado sob deslocamentos da
+      curva e sob cenários adversos pré-definidos.
+    </li>
+  </ul>
+  <p><strong>Como interpretar</strong></p>
+  <ul>
+    <li>Cobertura ≥ 100% (saldo patrimonial ≥ 0) indica ativos suficientes para as obrigações.</li>
+    <li>Duration líquida próxima de zero indica um balanço mais imunizado a juros.</li>
+    <li>Variação negativa do saldo em um cenário mostra o quanto o plano perderia naquela situação.</li>
+  </ul>
+  <p><strong>Seleção de cadastros</strong></p>
+  <ul>
+    <li>
+      Escolha abaixo a massa de passivos correta - cada análise usa <strong>uma massa por vez</strong>,
+      não soma todas automaticamente.
+    </li>
+    <li>
+      Os anos da massa são <strong>relativos</strong> (1 = daqui a 1 ano). Se cadastrou 2026–2050,
+      edite para 1–25 ou recalcule após salvar (o sistema converte automaticamente).
+    </li>
+  </ul>
+</alm-explainer>
+
+@if (loadingCatalog()) {
+  <alm-loading label="Carregando catálogo…" />
+} @else {
+  <alm-section-card
+    title="Parâmetros da análise"
+    subtitle="Selecione a carteira de ativos, a massa de passivos e o conjunto de premissas."
+    class="block"
+  >
+    <div class="selectors">
+      <mat-form-field appearance="outline">
+        <mat-label>Carteira (ativos)</mat-label>
+        <mat-select
+          [value]="portfolioId()"
+          (selectionChange)="portfolioId.set($event.value); calculate()"
+        >
+          @for (p of portfolios(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Massa de passivos</mat-label>
+        <mat-select
+          [value]="liabilityId()"
+          (selectionChange)="liabilityId.set($event.value); calculate()"
+        >
+          @for (l of liabilities(); track l.id) {
+            <mat-option [value]="l.id">{{ liabilityLabel(l) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Premissas</mat-label>
+        <mat-select
+          [value]="assumptionId()"
+          (selectionChange)="assumptionId.set($event.value); calculate()"
+        >
+          @for (a of assumptions(); track a.id) {
+            <mat-option [value]="a.id">{{ a.name }} (v{{ a.version }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  </alm-section-card>
+
+  @if (calculating() && !run()) {
+    <alm-loading label="Calculando balanço…" />
+  } @else if (metrics(); as m) {
+    <div class="metrics-grid block">
+      <alm-metric-card
+        label="Índice de cobertura"
+        [value]="pct(m.funding_ratio)"
+        [tone]="m.funding_ratio >= 1 ? 'positive' : 'negative'"
+        hint="Ativos ÷ Passivos"
+        icon="verified"
+      />
+      <alm-metric-card
+        label="Saldo patrimonial"
+        [value]="fmtCompact(m.surplus)"
+        [tone]="surplusTone()"
+        hint="PV ativos - PV passivos"
+        icon="account_balance"
+      />
+      <alm-metric-card
+        label="Duration líquida"
+        [value]="yrs(m.net_duration)"
+        tone="accent"
+        hint="Sensibilidade do saldo patrimonial"
+        icon="timeline"
+      />
+      <alm-metric-card
+        label="Duration gap"
+        [value]="num(m.duration_gap, 2)"
+        hint="Ativo - (P/A)·Passivo"
+        icon="compare_arrows"
+      />
+      <alm-metric-card label="PV dos ativos" [value]="fmtCompact(m.assets_pv)" icon="trending_up" />
+      <alm-metric-card
+        label="PV dos passivos"
+        [value]="fmtCompact(m.liabilities_pv)"
+        icon="trending_down"
+      />
+    </div>
+
+    <div class="cards-2 block">
+      <alm-section-card
+        title="Sensibilidade do saldo patrimonial"
+        subtitle="Variação do saldo para deslocamentos paralelos da curva."
+      >
+        <alm-line-chart [series]="surplusSeries()" [xFormat]="shiftFmt" [yFormat]="fmtCompact" />
+      </alm-section-card>
+
+      <alm-section-card
+        title="Cenários adversos"
+        subtitle="Impacto no saldo patrimonial dos três cenários catalogados."
+      >
+        @if (scenarioBars().length) {
+          <alm-bar-chart [data]="scenarioBars()" [valueFormat]="fmtCompact" />
+        } @else {
+          <alm-empty-state icon="crisis_alert" title="Sem cenários" />
+        }
+      </alm-section-card>
+    </div>
+
+    <alm-section-card
+      title="Ativos × passivos sob deslocamentos da curva"
+      subtitle="Reprecificação do balanço para cada choque paralelo."
+      class="block"
+    >
+      <alm-line-chart [series]="sensitivitySeries()" [xFormat]="shiftFmt" [yFormat]="fmtCompact" />
+      <div class="table-scroll mt">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Cenário</th>
+              <th class="num">PV ativos</th>
+              <th class="num">PV passivos</th>
+              <th class="num">Saldo</th>
+              <th class="num">Var. saldo</th>
+              <th class="num">Δ %</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of sensitivityRows(); track r.shift_bps) {
+              <tr>
+                <td>{{ r.label }}</td>
+                <td class="num">{{ fmt(r.assets_pv) }}</td>
+                <td class="num">{{ fmt(r.liabilities_pv) }}</td>
+                <td class="num">{{ fmt(r.surplus) }}</td>
+                <td class="num" [class.text-negative]="r.surplus_change < 0" [class.text-positive]="r.surplus_change > 0">
+                  {{ fmt(r.surplus_change) }}
+                </td>
+                <td class="num" [class.text-negative]="r.surplus_change < 0" [class.text-positive]="r.surplus_change > 0">
+                  {{ num(r.surplus_change_pct, 2) }}%
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </alm-section-card>
+
+    @if (projectionRows().length) {
+      <alm-section-card
+        title="Projeção do saldo patrimonial ao longo dos anos"
+        subtitle="Run-off do balanço: o fundo é remunerado à taxa de desconto do passivo e paga os benefícios ano a ano. Veja como o saldo patrimonial (ativo - passivo) evolui à medida que o passivo é quitado."
+        class="block"
+      >
+        <alm-line-chart
+          [series]="projectionSeries()"
+          [yFormat]="fmtCompact"
+          [showXLabels]="false"
+          [height]="260"
+        />
+
+        <h4 class="proj-sub">Variação anual do saldo patrimonial</h4>
+        <alm-line-chart
+          [series]="surplusChangeSeries()"
+          [yFormat]="fmtCompact"
+          [showXLabels]="false"
+          [height]="200"
+        />
+
+        <div class="table-scroll mt">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="num">Ano</th>
+                <th class="num">Passivo pago</th>
+                <th class="num">Ativos projet.</th>
+                <th class="num">Passivos projet.</th>
+                <th class="num">Saldo patrimonial</th>
+                <th class="num">Var. saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of projectionRows(); track r.year) {
+                <tr>
+                  <td class="num">{{ r.year }}</td>
+                  <td class="num">{{ r.benefit ? fmt(r.benefit) : '-' }}</td>
+                  <td class="num">{{ fmt(r.assets) }}</td>
+                  <td class="num">{{ fmt(r.liabilities) }}</td>
+                  <td class="num" [class.text-negative]="r.surplus < 0" [class.text-positive]="r.surplus > 0">
+                    {{ fmt(r.surplus) }}
+                  </td>
+                  <td class="num" [class.text-negative]="r.surplus_change < 0" [class.text-positive]="r.surplus_change > 0">
+                    {{ r.year > 0 ? fmt(r.surplus_change) : '-' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </alm-section-card>
+    }
+
+    <div class="cards-2 block">
+      <alm-section-card title="Duration e convexidade" subtitle="Métricas de risco do ativo e do passivo.">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Métrica</th>
+                <th class="num">Ativos</th>
+                <th class="num">Passivos</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Duration efetiva</td>
+                <td class="num">{{ yrs(m.assets_duration) }}</td>
+                <td class="num">{{ yrs(m.liabilities_duration) }}</td>
+              </tr>
+              <tr>
+                <td>Convexidade</td>
+                <td class="num">{{ num(m.assets_convexity, 2) }}</td>
+                <td class="num">{{ num(m.liabilities_convexity, 2) }}</td>
+              </tr>
+              <tr>
+                <td>Valor presente</td>
+                <td class="num">{{ fmt(m.assets_pv) }}</td>
+                <td class="num">{{ fmt(m.liabilities_pv) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </alm-section-card>
+
+      <alm-section-card title="Cenários - detalhe" subtitle="Saldo patrimonial e duration líquida por cenário.">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cenário</th>
+                <th class="num">Saldo</th>
+                <th class="num">Var. saldo</th>
+                <th class="num">Dur. líquida</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of scenarios(); track s.key) {
+                <tr>
+                  <td>{{ s.name }}</td>
+                  <td class="num">{{ fmt(s.surplus) }}</td>
+                  <td class="num" [class.text-negative]="s.surplus_change < 0" [class.text-positive]="s.surplus_change > 0">
+                    {{ fmt(s.surplus_change) }}
+                  </td>
+                  <td class="num">{{ num(s.net_duration, 2) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </alm-section-card>
+    </div>
+
+    @if (run(); as r) {
+      <div class="run-meta">
+        <mat-icon>fingerprint</mat-icon>
+        <span>Execução #{{ r.id }}</span>
+        <span class="dot">·</span>
+        <span>Premissas v{{ r.assumption_version }}</span>
+        <span class="dot">·</span>
+        <span>{{ formatDate(r.created_at) }}</span>
+        @if (r.created_by) {
+          <span class="dot">·</span>
+          <span>{{ r.created_by }}</span>
+        }
+      </div>
+    }
+  } @else {
+    <alm-empty-state
+      icon="query_stats"
+      title="Selecione os parâmetros"
+      hint="Escolha carteira, passivos e premissas para gerar o balanço consolidado."
+    />
+  }
+}

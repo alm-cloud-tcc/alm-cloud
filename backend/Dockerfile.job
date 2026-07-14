@@ -1,0 +1,35 @@
+# Image for the forecasting Cloud Run Job. Unlike the API image, it installs the
+# heavy research stack (torch, xgboost, shap, matplotlib, yfinance). It runs the
+# study once and uploads the artifacts to GCS, then exits.
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    MPLBACKEND=Agg
+
+WORKDIR /app
+
+# libgomp1 is the OpenMP runtime required by xgboost's shared library.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml README.md ./
+COPY alm ./alm
+
+# Install the API package + research extras, but pull CPU-only torch.
+# The default PyPI torch wheel pulls CUDA (~1GB+) which is unused on Cloud Run
+# and makes image import / cold start painfully slow.
+RUN pip install --upgrade pip \
+    && pip install . \
+        "scikit-learn>=1.5" \
+        "xgboost>=2.0" \
+        "shap>=0.45" \
+        "matplotlib>=3.8" \
+        "pyarrow>=15.0" \
+        "yfinance>=0.2.40" \
+    && pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# Runs the comparative study end to end (fresh data) and publishes to GCS.
+CMD ["python", "-m", "alm.research.forecasting.experiment", "--refetch"]

@@ -1,0 +1,313 @@
+<alm-page-header
+  epic="Cadastros"
+  title="Carteiras de ativos"
+  subtitle="Portfólios montados com ativos reais - títulos do Tesouro Direto e ações da B3 - que alimentam os cálculos de balanço, duration e cenários."
+>
+  @if (canWrite()) {
+    <button matButton="filled" (click)="toggleForm()">
+      <mat-icon>{{ showForm() ? 'close' : 'add' }}</mat-icon>
+      {{ showForm() ? 'Cancelar' : 'Nova carteira' }}
+    </button>
+  }
+</alm-page-header>
+
+<alm-explainer title="Entenda as carteiras">
+  <p>
+    A carteira representa o <strong>ativo</strong> do plano: os investimentos que geram recursos
+    para pagar os benefícios. Aqui ela é montada com <strong>ativos reais</strong>, buscados ao
+    vivo no mercado.
+  </p>
+  <p><strong>Tipos de ativo</strong></p>
+  <ul>
+    <li>
+      <strong>Tesouro Direto</strong> (NTN-B, LTN, NTN-F): títulos públicos com fluxos e prazos
+      definidos - dão a duration que casa com o passivo.
+    </li>
+    <li>
+      <strong>Ações da B3</strong>: renda variável, valorizada a preço de mercado; usada na
+      otimização de carteira.
+    </li>
+  </ul>
+  <p><strong>Como usar</strong></p>
+  <ul>
+    <li>Busque o ativo, adicione-o e informe a quantidade; os parâmetros reais ficam salvos.</li>
+    <li>A carteira alimenta o balanço (Dashboard, Risco de juros e Cenários) e a Otimização.</li>
+  </ul>
+</alm-explainer>
+
+@if (showForm()) {
+  <alm-section-card [title]="editingId() ? 'Editar carteira' : 'Nova carteira'" class="mb">
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="row2">
+        <mat-form-field appearance="outline">
+          <mat-label>Nome da carteira</mat-label>
+          <input matInput formControlName="name" placeholder="Ex.: Carteira BD 2026" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Descrição (opcional)</mat-label>
+          <input matInput formControlName="description" />
+        </mat-form-field>
+      </div>
+
+      <h3 class="sub">Buscar ativos reais</h3>
+      <div class="market-tabs">
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeMarket() === 'tesouro'"
+          (click)="setMarket('tesouro')"
+        >
+          <mat-icon>account_balance</mat-icon> Tesouro Direto
+        </button>
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeMarket() === 'b3_equity'"
+          (click)="setMarket('b3_equity')"
+        >
+          <mat-icon>show_chart</mat-icon> Ações B3
+        </button>
+      </div>
+
+      <!-- Tesouro Direto list -->
+      @if (activeMarket() === 'tesouro') {
+        @if (loadingTesouro()) {
+          <alm-loading label="Consultando o Tesouro Direto…" />
+        } @else {
+          <div class="results">
+            @for (sec of tesouroSecurities(); track sec.ticker) {
+              <div class="result-row">
+                <div class="r-main">
+                  <strong>{{ sec.name }}</strong>
+                  <span class="r-sub">
+                    {{ instrumentTypeLabel(sec.instrument_type) }} ·
+                    venc. {{ num(sec.maturity_years, 1) }} anos
+                    @if (sec.annual_rate != null) {
+                      · taxa {{ num(sec.annual_rate * 100, 2) }}%
+                    }
+                  </span>
+                </div>
+                <span class="r-price">{{ fmt(sec.unit_price) }}</span>
+                <button matButton type="button" [disabled]="isSelected(sec)" (click)="add(sec)">
+                  <mat-icon>{{ isSelected(sec) ? 'check' : 'add' }}</mat-icon>
+                  {{ isSelected(sec) ? 'Adicionado' : 'Adicionar' }}
+                </button>
+              </div>
+            } @empty {
+              <alm-empty-state icon="account_balance" title="Nenhum título disponível" />
+            }
+          </div>
+        }
+      }
+
+      <!-- B3 equities search -->
+      @if (activeMarket() === 'b3_equity') {
+        <div class="search-bar">
+          <mat-form-field appearance="outline" class="grow">
+            <mat-label>Buscar ação (ticker ou empresa)</mat-label>
+            <input
+              matInput
+              [ngModel]="b3Query()"
+              (ngModelChange)="b3Query.set($event)"
+              (keyup.enter)="searchB3()"
+              [ngModelOptions]="{ standalone: true }"
+              placeholder="Ex.: PETR4, Vale, Itaú"
+            />
+          </mat-form-field>
+          <button matButton="filled" type="button" (click)="searchB3()" [disabled]="searchingB3()">
+            @if (searchingB3()) {
+              <mat-progress-spinner mode="indeterminate" diameter="20" />
+            } @else {
+              <mat-icon>search</mat-icon>
+            }
+            Buscar
+          </button>
+        </div>
+        <div class="results">
+          @for (sec of b3Results(); track sec.ticker) {
+            <div class="result-row">
+              <div class="r-main">
+                <strong>{{ sec.ticker }}</strong>
+                <span class="r-sub">{{ sec.name }}</span>
+              </div>
+              <span class="r-price">{{ fmt(sec.unit_price) }}</span>
+              <button matButton type="button" [disabled]="isSelected(sec)" (click)="add(sec)">
+                <mat-icon>{{ isSelected(sec) ? 'check' : 'add' }}</mat-icon>
+                {{ isSelected(sec) ? 'Adicionado' : 'Adicionar' }}
+              </button>
+            </div>
+          } @empty {
+            <p class="muted">Digite um termo e busque ativos da B3.</p>
+          }
+        </div>
+      }
+
+      <!-- Selected assets -->
+      <h3 class="sub">Ativos selecionados ({{ selected().length }})</h3>
+      @if (!selected().length) {
+        <p class="muted">Nenhum ativo adicionado ainda.</p>
+      } @else {
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ativo</th>
+                <th>Tipo</th>
+                <th class="num">Preço unit.</th>
+                <th class="num">Quantidade</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of selected(); track item.security.ticker; let i = $index) {
+                <tr>
+                  <td>
+                    <strong>{{ item.security.ticker }}</strong>
+                    <div class="desc">{{ item.security.name }}</div>
+                  </td>
+                  <td>{{ instrumentTypeLabel(item.security.instrument_type) }}</td>
+                  <td class="num">{{ fmt(item.security.unit_price) }}</td>
+                  <td class="num">
+                    <input
+                      class="qty"
+                      type="number"
+                      min="0"
+                      [ngModel]="item.quantity"
+                      (ngModelChange)="setQuantity(i, $event)"
+                      [ngModelOptions]="{ standalone: true }"
+                    />
+                  </td>
+                  <td class="num">
+                    <button matIconButton type="button" (click)="removeSelected(i)" aria-label="Remover">
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <div class="actions">
+        <button matButton type="button" (click)="toggleForm()">Cancelar</button>
+        <button matButton="filled" type="submit" [disabled]="saving()">
+          @if (saving()) {
+            <mat-progress-spinner mode="indeterminate" diameter="20" />
+          } @else {
+            {{ editingId() ? 'Salvar alterações' : 'Salvar carteira' }}
+          }
+        </button>
+      </div>
+    </form>
+  </alm-section-card>
+}
+
+<alm-section-card title="Carteiras cadastradas" [subtitle]="portfolios().length + ' carteira(s)'">
+  @if (loading()) {
+    <alm-loading label="Carregando carteiras…" />
+  } @else if (!portfolios().length) {
+    <alm-empty-state
+      icon="account_balance_wallet"
+      title="Nenhuma carteira cadastrada"
+      hint="Crie uma carteira com ativos reais (Tesouro Direto e/ou ações B3) para alimentar os cálculos de ALM."
+    />
+  } @else {
+    <div class="entity-list">
+      @for (p of portfolios(); track p.id) {
+        <article class="entity-card" [class.is-open]="expanded() === p.id">
+          <div class="ec-row">
+            <div class="ec-title">
+              <mat-icon class="ec-avatar">account_balance_wallet</mat-icon>
+              <div class="ec-name">
+                <strong>{{ p.name }}</strong>
+                @if (p.description) {
+                  <span class="desc">{{ p.description }}</span>
+                }
+              </div>
+            </div>
+
+            <div class="ec-metrics">
+              <div class="ec-metric emphasis">
+                <span class="s-label">Valor total (aprox.)</span>
+                <span class="s-value">{{ fmt(totalMarketValue(p)) }}</span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Ativos</span>
+                <span class="s-value">{{ p.instruments.length }}</span>
+              </div>
+            </div>
+
+            @if (canWrite() || canDelete()) {
+              <div class="ec-tools">
+                @if (canWrite()) {
+                  <button matIconButton (click)="edit(p)" aria-label="Editar" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+                @if (canDelete()) {
+                  <button matIconButton (click)="delete(p)" aria-label="Excluir" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+
+            <button type="button" class="ec-expand" (click)="toggleExpand(p.id)">
+              <mat-icon>{{ expanded() === p.id ? 'expand_less' : 'expand_more' }}</mat-icon>
+              {{ expanded() === p.id ? 'Ocultar' : 'Detalhes' }}
+            </button>
+          </div>
+
+          @if (totalMarketValue(p) > 0) {
+            <div class="ec-row-sub">
+              <div class="ec-compo">
+                <div class="bar" [style.--fi]="fixedIncomeShare(p) + '%'">
+                  <span class="seg fi"></span>
+                  <span class="seg eq"></span>
+                </div>
+                <div class="legend">
+                  <span><i class="dot fi"></i> Renda fixa · {{ fmt(fixedIncomeValue(p)) }}</span>
+                  <span><i class="dot eq"></i> Renda variável · {{ fmt(equityValue(p)) }}</span>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (expanded() === p.id) {
+            <div class="ec-detail table-scroll">
+              <table class="data-table inner">
+                <thead>
+                  <tr>
+                    <th>Ativo</th>
+                    <th>Ticker</th>
+                    <th>Tipo</th>
+                    <th class="num">Preço/Face</th>
+                    <th class="num">Prazo</th>
+                    <th class="num">Qtd.</th>
+                    <th class="num">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (inst of p.instruments; track inst.id) {
+                    <tr>
+                      <td>{{ inst.name }}</td>
+                      <td>{{ inst.ticker || '-' }}</td>
+                      <td>{{ instrumentTypeLabel(inst.instrument_type) }}</td>
+                      <td class="num">{{ fmt(inst.face_value) }}</td>
+                      <td class="num">
+                        {{ inst.instrument_type === 'equity_spot' ? 'à vista' : inst.maturity_years + ' anos' }}
+                      </td>
+                      <td class="num">{{ num(inst.quantity, 0) }}</td>
+                      <td class="num">{{ fmt(instrumentValue(inst)) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </article>
+      }
+    </div>
+  }
+</alm-section-card>

@@ -1,0 +1,235 @@
+<alm-page-header
+  epic="Alocação de carteiras"
+  title="Otimização média-variância (Markowitz)"
+  subtitle="Alocação de mínimo risco para uma carteira cadastrada, com retornos e covariância estimados a partir de dados de mercado, respeitando restrições de concentração."
+/>
+
+<alm-explainer title="Entenda a otimização de carteiras">
+  <p>
+    Aplica o modelo de <strong>Markowitz</strong> para encontrar a combinação de ativos que entrega
+    o <strong>menor risco</strong> (variância) possível, dado o conjunto de ativos e as restrições.
+  </p>
+  <p><strong>Como funciona</strong></p>
+  <ul>
+    <li>
+      Usa histórico real (~1 ano): <strong>PU diário do Tesouro</strong> (Tesouro Transparente) e
+      <strong>retornos diários das ações B3</strong> (brapi) para estimar retorno esperado e
+      covariância.
+    </li>
+    <li>
+      Minimiza a variância sujeita a: soma dos pesos = 100%, apenas posições compradas e um
+      <strong>limite máximo por ativo</strong> (concentração).
+    </li>
+    <li>Opcionalmente, fixa um <strong>retorno-alvo</strong> e busca o menor risco para atingi-lo.</li>
+  </ul>
+  <p><strong>Como interpretar</strong></p>
+  <ul>
+    <li><strong>Volatilidade</strong> é o risco anualizado da carteira ótima (menor é melhor).</li>
+    <li>Os <strong>pesos</strong> mostram quanto alocar em cada ativo; diversificação reduz o risco total.</li>
+    <li>
+      São necessários ao menos <strong>2 ativos otimizáveis</strong> (títulos do Tesouro e/ou ações B3)
+      na carteira selecionada.
+    </li>
+  </ul>
+</alm-explainer>
+
+@if (loadingCatalog()) {
+  <alm-loading label="Carregando carteiras…" />
+} @else {
+  <div class="two-col">
+    <alm-section-card
+      title="Parâmetros"
+      subtitle="Carteira cadastrada, restrições e origem dos retornos."
+    >
+      <mat-form-field appearance="outline" class="full">
+        <mat-label>Carteira</mat-label>
+        <mat-select
+          [value]="portfolioId()"
+          (selectionChange)="portfolioId.set($event.value); optimize()"
+        >
+          @for (p of portfolios(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (instrumentSummary(); as summary) {
+        <p class="hint"><mat-icon>info</mat-icon>{{ summary }}</p>
+      }
+
+      <div class="constraints">
+        <div class="c-field">
+          <label class="fl">Retorno-alvo (% a.a.)</label>
+          <input
+            type="number"
+            step="0.5"
+            placeholder="mín. variância global"
+            [ngModel]="targetReturn()"
+            (ngModelChange)="targetReturn.set($event === null || $event === '' ? null : +$event)"
+          />
+        </div>
+        <div class="c-field">
+          <label class="fl">Limite máx. por ativo (%)</label>
+          <input
+            type="number"
+            step="5"
+            placeholder="sem limite"
+            [ngModel]="maxWeight()"
+            (ngModelChange)="maxWeight.set($event === null || $event === '' ? null : +$event)"
+          />
+        </div>
+      </div>
+
+      <p class="hint">
+        <mat-icon>info</mat-icon>
+        Otimiza a parcela de ações B3 da carteira usando retornos diários reais (1 ano) da B3.
+      </p>
+
+      <button matButton="filled" class="calc" (click)="optimize()" [disabled]="!ready() || calculating()">
+        @if (calculating()) {
+          <mat-progress-spinner mode="indeterminate" diameter="20" />
+        } @else {
+          <mat-icon>tune</mat-icon>
+        }
+        Otimizar carteira
+      </button>
+    </alm-section-card>
+
+    <div class="results">
+      @if (calculating() && !result()) {
+        <alm-section-card title="Resultado">
+          <alm-loading label="Otimizando…" />
+        </alm-section-card>
+      } @else if (result(); as res) {
+        <alm-section-card
+          title="Carteira atual x carteira ótima"
+          subtitle="Risco e retorno da alocação hoje comparados com a alocação de mínima variância."
+        >
+          <div class="compare-grid">
+            <div class="compare-col current">
+              <span class="cc-tag">Atual</span>
+              <div class="cc-metric">
+                <span class="cc-label">Volatilidade</span>
+                <span class="cc-value">{{ pct(res.current_volatility) }}</span>
+              </div>
+              <div class="cc-metric">
+                <span class="cc-label">Retorno esperado</span>
+                <span class="cc-value">{{ pct(res.current_expected_return) }}</span>
+              </div>
+            </div>
+            <div class="compare-arrow"><mat-icon>arrow_forward</mat-icon></div>
+            <div class="compare-col optimal">
+              <span class="cc-tag">Ótima</span>
+              <div class="cc-metric">
+                <span class="cc-label">Volatilidade</span>
+                <span class="cc-value">{{ pct(res.volatility) }}</span>
+              </div>
+              <div class="cc-metric">
+                <span class="cc-label">Retorno esperado</span>
+                <span class="cc-value">{{ pct(res.expected_return) }}</span>
+              </div>
+            </div>
+          </div>
+
+          @if (isBalanced()) {
+            <p class="balanced"><mat-icon>verified</mat-icon>A carteira atual já está próxima da alocação de mínimo risco.</p>
+          } @else if (volReduction() > 0) {
+            <p class="reduction">
+              <mat-icon>trending_down</mat-icon>
+              O rebalanceamento sugerido reduz a volatilidade em
+              <strong>{{ num(volReduction() * 100, 2) }} p.p.</strong>
+              ({{ num(volReductionPctRel() * 100, 1) }}% menos risco).
+            </p>
+          }
+        </alm-section-card>
+
+        <alm-section-card
+          title="Sugestões de rebalanceamento"
+          subtitle="Quanto aumentar ou reduzir em cada ativo para sair da carteira atual e chegar à ótima."
+          class="mt"
+        >
+          <div class="table-scroll">
+            <table class="data-table suggestions">
+              <thead>
+                <tr>
+                  <th>Ativo</th>
+                  <th class="num">Atual</th>
+                  <th class="num">Ótima</th>
+                  <th class="num">Ajuste</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of suggestionRows(); track s.name) {
+                  <tr>
+                    <td><span class="dot" [style.background]="s.color"></span>{{ s.name }}</td>
+                    <td class="num">{{ num(s.current * 100, 1) }}%</td>
+                    <td class="num">{{ num(s.optimal * 100, 1) }}%</td>
+                    <td class="num" [class.pos]="s.delta > 0" [class.neg]="s.delta < 0">
+                      {{ s.delta > 0 ? '+' : '' }}{{ num(s.delta * 100, 1) }} p.p.
+                    </td>
+                    <td>
+                      @switch (s.action) {
+                        @case ('increase') {
+                          <span class="badge up"><mat-icon>arrow_upward</mat-icon>Aumentar</span>
+                        }
+                        @case ('reduce') {
+                          <span class="badge down"><mat-icon>arrow_downward</mat-icon>Reduzir</span>
+                        }
+                        @default {
+                          <span class="badge keep"><mat-icon>check</mat-icon>Manter</span>
+                        }
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </alm-section-card>
+
+        <alm-section-card
+          title="Alocação ótima"
+          subtitle="Pesos que minimizam a variância sob as restrições."
+          class="mt"
+        >
+          <alm-donut-chart
+            [slices]="donutSlices()"
+            centerLabel="Volatilidade"
+            [centerValue]="pct(res.volatility)"
+          />
+          <div class="table-scroll mt">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ativo</th>
+                  <th>Série</th>
+                  <th class="num">Peso</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (w of weightRows(); track w.name) {
+                  <tr>
+                    <td><span class="dot" [style.background]="w.color"></span>{{ w.name }}</td>
+                    <td>{{ w.ticker }}</td>
+                    <td class="num">{{ num(w.weight * 100, 2) }}%</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (sourceLabel()) {
+            <p class="source"><mat-icon>cloud</mat-icon>Origem dos retornos: {{ sourceLabel() }}</p>
+          }
+          @if (!res.success) {
+            <p class="warn"><mat-icon>warning</mat-icon>{{ res.message }}</p>
+          }
+        </alm-section-card>
+      } @else {
+        <alm-section-card title="Resultado">
+          <alm-empty-state icon="donut_small" title="Selecione uma carteira" />
+        </alm-section-card>
+      }
+    </div>
+  </div>
+}

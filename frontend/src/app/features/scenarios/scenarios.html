@@ -1,0 +1,160 @@
+<alm-page-header
+  epic="Análise de risco"
+  title="Cenários e sensibilidade"
+  subtitle="Impacto de variações da SELIC e de três cenários adversos catalogados sobre o balanço do plano, a partir dos dados cadastrados."
+/>
+
+<alm-explainer title="Entenda os cenários e a sensibilidade">
+  <p>
+    Submete o balanço do plano a “choques” de juros para ver o quanto o saldo patrimonial resiste em
+    situações adversas - uma forma de teste de estresse.
+  </p>
+  <p><strong>O que cada bloco faz</strong></p>
+  <ul>
+    <li>
+      <strong>Sensibilidade à SELIC</strong>: desloca toda a curva para cima/baixo (em pontos
+      percentuais) e recalcula o saldo a cada nível.
+    </li>
+    <li>
+      <strong>Cenários adversos</strong>: aplica choques catalogados - alta de juros (+2 p.p.),
+      abertura da curva (steepener) e choque inflacionário.
+    </li>
+  </ul>
+  <p><strong>Como interpretar</strong></p>
+  <ul>
+    <li><strong>Var. saldo</strong> é a variação do saldo patrimonial frente ao cenário-base; negativo = perda.</li>
+    <li>Quanto menor a perda em cada cenário, mais resiliente é o plano àquele risco.</li>
+    <li><strong>p.p.</strong> = pontos percentuais na taxa de juros (ex.: +2 p.p. = curva sobe 2%).</li>
+  </ul>
+</alm-explainer>
+
+@if (loadingCatalog()) {
+  <alm-loading label="Carregando catálogo…" />
+} @else {
+  <alm-section-card
+    title="Parâmetros da análise"
+    subtitle="Selecione a carteira de ativos, a massa de passivos e o conjunto de premissas (curva-base)."
+    class="block"
+  >
+    <div class="selectors">
+      <mat-form-field appearance="outline">
+        <mat-label>Carteira (ativos)</mat-label>
+        <mat-select
+          [value]="portfolioId()"
+          (selectionChange)="portfolioId.set($event.value); calculate()"
+        >
+          @for (p of portfolios(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Massa de passivos</mat-label>
+        <mat-select
+          [value]="liabilityId()"
+          (selectionChange)="liabilityId.set($event.value); calculate()"
+        >
+          @for (l of liabilities(); track l.id) {
+            <mat-option [value]="l.id">{{ liabilityLabel(l) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Premissas (curva-base)</mat-label>
+        <mat-select
+          [value]="assumptionId()"
+          (selectionChange)="assumptionId.set($event.value); calculate()"
+        >
+          @for (a of assumptions(); track a.id) {
+            <mat-option [value]="a.id">{{ a.name }} (v{{ a.version }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  </alm-section-card>
+
+  @if (calculating() && !selic().length && !adverse().length) {
+    <alm-loading label="Avaliando cenários…" />
+  } @else if (selic().length || adverse().length) {
+    <alm-section-card
+      title="Sensibilidade à SELIC"
+      subtitle="Variações da SELIC modeladas como deslocamentos paralelos da curva."
+      class="block"
+    >
+      <alm-line-chart [series]="selicSeries()" [xFormat]="shiftFmt" [yFormat]="fmtCompact" />
+      <div class="table-scroll mt">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">Δ SELIC</th>
+              <th class="num">PV ativos</th>
+              <th class="num">PV passivos</th>
+              <th class="num">Saldo</th>
+              <th class="num">Var. saldo</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of selic(); track r.delta_bps) {
+              <tr>
+                <td class="num">{{ shiftFmt(r.delta_bps) }}</td>
+                <td class="num">{{ fmt(r.assets_pv) }}</td>
+                <td class="num">{{ fmt(r.liabilities_pv) }}</td>
+                <td class="num">{{ fmt(r.surplus) }}</td>
+                <td
+                  class="num"
+                  [class.text-negative]="r.surplus_change < 0"
+                  [class.text-positive]="r.surplus_change > 0"
+                >
+                  {{ fmt(r.surplus_change) }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </alm-section-card>
+
+    <alm-section-card
+      title="Cenários adversos pré-definidos"
+      subtitle="Alta de juros (+2 p.p.), abertura da curva (steepener) e choque inflacionário."
+    >
+      <div class="scen-grid">
+        <alm-bar-chart [data]="adverseBars()" [valueFormat]="fmtCompact" />
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cenário</th>
+                <th class="num">Saldo</th>
+                <th class="num">Var. saldo</th>
+                <th class="num">Dur. líquida</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of adverse(); track s.key) {
+                <tr>
+                  <td>{{ s.name }}</td>
+                  <td class="num">{{ fmt(s.surplus) }}</td>
+                  <td
+                    class="num"
+                    [class.text-negative]="s.surplus_change < 0"
+                    [class.text-positive]="s.surplus_change > 0"
+                  >
+                    {{ fmt(s.surplus_change) }}
+                  </td>
+                  <td class="num">{{ num(s.net_duration, 2) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </alm-section-card>
+  } @else {
+    <alm-empty-state
+      icon="crisis_alert"
+      title="Selecione os parâmetros"
+      hint="Escolha carteira, passivos e premissas para medir a sensibilidade do balanço."
+    />
+  }
+}

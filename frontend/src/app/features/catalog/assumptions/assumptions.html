@@ -1,0 +1,284 @@
+<alm-page-header
+  epic="Cadastros"
+  title="Premissas versionadas"
+  subtitle="Conjuntos versionados de curva de juros, SELIC e inflação - a fonte de verdade dos cálculos, garantindo rastreabilidade e reprodutibilidade."
+>
+  @if (canWrite()) {
+    <button matButton="filled" (click)="toggleForm()">
+      <mat-icon>{{ showForm() ? 'close' : 'add' }}</mat-icon>
+      {{ showForm() ? 'Cancelar' : 'Novas premissas' }}
+    </button>
+  }
+</alm-page-header>
+
+<alm-explainer title="Entenda as premissas">
+  <p>
+    As premissas são a <strong>fonte de verdade</strong> dos cálculos: a curva de juros usada para
+    descontar os fluxos, mais SELIC e inflação. Cada conjunto é <strong>versionado</strong> - ao
+    salvar com um nome já usado, cria-se uma nova versão, preservando o histórico.
+  </p>
+  <p><strong>O que significa cada coisa</strong></p>
+  <ul>
+    <li>
+      <strong>Curva de juros (spot)</strong>: a taxa anual para cada prazo. Fluxos mais distantes
+      são descontados pela taxa do seu prazo.
+    </li>
+    <li>
+      <strong>Fator de desconto</strong> = (1 + taxa)<sup>-prazo</sup>: quanto vale hoje R$ 1,00 a
+      receber naquele prazo.
+    </li>
+    <li>
+      <strong>Juro real (Fisher)</strong> = (1 + juro nominal) ÷ (1 + inflação) - 1: o ganho acima
+      da inflação.
+    </li>
+  </ul>
+  <p><strong>Como usar a calculadora</strong></p>
+  <ul>
+    <li>
+      Clique em <strong>Importar do Bacen</strong> para trazer SELIC e IPCA ao vivo (SGS) e preencher
+      a curva automaticamente.
+    </li>
+    <li>Ou informe a SELIC manualmente e clique em “Gerar curva”, depois ajuste os pontos.</li>
+    <li>O gráfico e os fatores de desconto se atualizam em tempo real conforme você edita.</li>
+  </ul>
+</alm-explainer>
+
+@if (showForm()) {
+  <alm-section-card
+    [title]="editingFrom() ? 'Editar premissas (nova versão)' : 'Calculadora de premissas'"
+    subtitle="Informe SELIC e inflação, gere a curva nominal e ajuste os pontos. Ao reutilizar um nome, uma nova versão é criada automaticamente."
+    class="mb"
+  >
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      @if (editingFrom(); as src) {
+        <p class="note">
+          <mat-icon>history</mat-icon>
+          Editando a partir de <strong>{{ src.name }}</strong> v{{ src.version }}. Como as premissas
+          são versionadas, salvar cria uma <strong>nova versão</strong> e mantém a original no
+          histórico.
+        </p>
+      }
+      <div class="grid">
+        <mat-form-field appearance="outline" class="col-2">
+          <mat-label>Nome do conjunto</mat-label>
+          <input matInput formControlName="name" placeholder="Ex.: Premissas base" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>SELIC (% a.a.)</mat-label>
+          <input matInput type="number" formControlName="selic_rate" step="0.25" />
+          <mat-hint>Taxa básica de juros</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Inflação (% a.a.)</mat-label>
+          <input matInput type="number" formControlName="inflation_rate" step="0.25" />
+          <mat-hint>Usada para o juro real (Fisher)</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="col-4">
+          <mat-label>Descrição (opcional)</mat-label>
+          <input matInput formControlName="description" />
+        </mat-form-field>
+      </div>
+
+      <h3 class="sub">Curva de juros nominal (spot)</h3>
+      <p class="note">
+        <mat-icon>info</mat-icon>
+        A curva spot desconta os fluxos de caixa: cada prazo tem uma taxa anual. Importe SELIC e IPCA
+        do Bacen ou gere a curva a partir da SELIC informada e ajuste os pontos manualmente.
+      </p>
+      <div class="gen-actions">
+        <button
+          matButton="outlined"
+          type="button"
+          (click)="importFromBacen()"
+          [disabled]="importingBacen()"
+        >
+          @if (importingBacen()) {
+            <mat-progress-spinner mode="indeterminate" diameter="20" />
+          } @else {
+            <mat-icon>cloud_download</mat-icon>
+          }
+          Importar do Bacen (SGS)
+        </button>
+        <button matButton="outlined" type="button" (click)="generateCurve()">
+          <mat-icon>auto_fix_high</mat-icon> Gerar curva a partir da SELIC
+        </button>
+      </div>
+
+      <div class="calc">
+        <div class="editor">
+          <alm-curve-editor [(value)]="curve" />
+        </div>
+        <div class="preview">
+          <alm-line-chart
+            [series]="curvePreview()"
+            [xFormat]="tenorFmt"
+            [yFormat]="rateFmt"
+            [height]="220"
+          />
+          <div class="tiles">
+            <alm-metric-card
+              label="Juro real (Fisher)"
+              [value]="realRate() != null ? pct(realRate()!) : '-'"
+              tone="accent"
+              icon="percent"
+              [hint]="'no prazo de ' + referenceTenor + ' anos'"
+            />
+            <alm-metric-card
+              label="Pontos da curva"
+              [value]="'' + discountFactors().length"
+              icon="show_chart"
+            />
+          </div>
+
+          <h4 class="preview-title">Fatores de desconto derivados</h4>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="num">Prazo (anos)</th>
+                  <th class="num">Taxa spot</th>
+                  <th class="num">Fator de desconto</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of discountFactors(); track d.tenor) {
+                  <tr>
+                    <td class="num">{{ d.tenor }}</td>
+                    <td class="num">{{ pct(d.rate) }}</td>
+                    <td class="num">{{ d.df.toFixed(4) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button matButton type="button" (click)="toggleForm()">Cancelar</button>
+        <button matButton="filled" type="submit" [disabled]="saving()">
+          @if (saving()) {
+            <mat-progress-spinner mode="indeterminate" diameter="20" />
+          } @else {
+            {{ editingFrom() ? 'Salvar nova versão' : 'Salvar premissas' }}
+          }
+        </button>
+      </div>
+    </form>
+  </alm-section-card>
+}
+
+<alm-section-card
+  title="Conjuntos cadastrados"
+  [subtitle]="assumptions().length + ' conjunto(s) de premissas'"
+>
+  @if (loading()) {
+    <alm-loading label="Carregando premissas…" />
+  } @else if (!assumptions().length) {
+    <alm-empty-state
+      icon="rule"
+      title="Nenhuma premissa cadastrada"
+      hint="Cadastre um conjunto de premissas para versionar a curva de juros dos cálculos."
+    />
+  } @else {
+    <div class="entity-list">
+      @for (a of assumptions(); track a.id) {
+        <article class="entity-card" [class.is-open]="expanded() === a.id">
+          <div class="ec-row">
+            <div class="ec-title">
+              <mat-icon class="ec-avatar">rule</mat-icon>
+              <div class="ec-name">
+                <strong>{{ a.name }}</strong>
+                @if (a.description) {
+                  <span class="desc">{{ a.description }}</span>
+                }
+                <div class="ec-badges">
+                  <span class="pill">v{{ a.version }}</span>
+                  @if (a.is_active) {
+                    <span class="pill pos">ativo</span>
+                  } @else {
+                    <span class="pill">inativo</span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="ec-metrics">
+              <div class="ec-metric">
+                <span class="s-label">SELIC</span>
+                <span class="s-value">{{ a.selic_rate != null ? pct(a.selic_rate) : '-' }}</span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Inflação</span>
+                <span class="s-value">{{ a.inflation_rate != null ? pct(a.inflation_rate) : '-' }}</span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Taxa (curto–longo)</span>
+                <span class="s-value">
+                  @if (rateSpan(a); as sp) {
+                    {{ pct(sp.min) }} – {{ pct(sp.max) }}
+                  } @else {
+                    -
+                  }
+                </span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Pontos da curva</span>
+                <span class="s-value">{{ curveEntries(a).length }}</span>
+              </div>
+            </div>
+
+            @if (canWrite() || canDelete()) {
+              <div class="ec-tools">
+                @if (canWrite()) {
+                  <button matIconButton (click)="edit(a)" aria-label="Editar" matTooltip="Editar (nova versão)">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+                @if (canDelete()) {
+                  <button matIconButton (click)="delete(a)" aria-label="Excluir" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+
+            <button type="button" class="ec-expand" (click)="toggleExpand(a.id)">
+              <mat-icon>{{ expanded() === a.id ? 'expand_less' : 'expand_more' }}</mat-icon>
+              {{ expanded() === a.id ? 'Ocultar' : 'Curva' }}
+            </button>
+          </div>
+
+          @if (expanded() === a.id) {
+            <div class="ec-detail detail-grid">
+              <div class="table-scroll">
+                <table class="data-table inner">
+                  <thead>
+                    <tr>
+                      <th class="num">Prazo (anos)</th>
+                      <th class="num">Taxa spot</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (e of curveEntries(a); track e.tenor) {
+                      <tr>
+                        <td class="num">{{ e.tenor }}</td>
+                        <td class="num">{{ pct(e.rate) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <alm-line-chart
+                [series]="curveSeries(a)"
+                [xFormat]="tenorFmt"
+                [yFormat]="rateFmt"
+                [height]="220"
+              />
+            </div>
+          }
+        </article>
+      }
+    </div>
+  }
+</alm-section-card>

@@ -1,0 +1,442 @@
+// ===========================================================================
+//  Global styles & design system for the ALM front-end.
+//
+//  - Angular Material 3 theme (azure primary) provides component tokens.
+//  - A small set of app-level CSS custom properties layers a professional
+//    "financial navy" identity over the Material system, matching the palette
+//    of the consolidated PDF report produced by the backend.
+// ===========================================================================
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+        theme-type: light,
+      ),
+      typography: Roboto,
+      density: 0,
+    )
+  );
+
+  // Tighten Material's default component look for a denser, corporate feel.
+  --mat-sys-corner-medium: 12px;
+  --mat-sys-corner-large: 16px;
+}
+
+// --- App design tokens ----------------------------------------------------- //
+:root {
+  // Chrome (sidenav / top bar): deep navy gradient.
+  --alm-navy-900: #0d2138;
+  --alm-navy-800: #12314f;
+  --alm-navy-700: #1b4066;
+  --alm-navy-600: #245080;
+  --alm-accent: #2e6fb0;
+  --alm-accent-strong: #1f5896;
+
+  // Surfaces & lines.
+  --alm-bg: #eef2f7;
+  --alm-surface: #ffffff;
+  --alm-surface-alt: #f6f9fc;
+  --alm-border: #dde5ee;
+  --alm-border-strong: #c4d0de;
+
+  // Text.
+  --alm-text: #1b2a3a;
+  --alm-text-secondary: #526277;
+  --alm-text-muted: #8493a5;
+
+  // Semantic (surplus / risk).
+  --alm-positive: #12855f;
+  --alm-positive-soft: #e3f4ec;
+  --alm-negative: #d4453f;
+  --alm-negative-soft: #fbe7e6;
+  --alm-warning: #c9791f;
+  --alm-warning-soft: #fbf0dd;
+  --alm-neutral: #5b7189;
+
+  // Categorical chart palette (distinct, accessible on light surfaces).
+  --alm-c1: #2e6fb0; // assets / blue
+  --alm-c2: #c9791f; // liabilities / amber
+  --alm-c3: #12855f; // surplus / green
+  --alm-c4: #7d5bb8; // violet
+  --alm-c5: #d4453f; // red
+  --alm-c6: #0e9ba6; // teal
+
+  // Elevation.
+  --alm-shadow-sm: 0 1px 2px rgba(16, 42, 67, 0.06), 0 1px 3px rgba(16, 42, 67, 0.05);
+  --alm-shadow-md: 0 2px 6px rgba(16, 42, 67, 0.08), 0 6px 18px rgba(16, 42, 67, 0.06);
+
+  --alm-radius: 12px;
+  --alm-radius-sm: 8px;
+}
+
+// --- Base reset ------------------------------------------------------------ //
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--alm-bg);
+  color: var(--alm-text);
+  font-family: Roboto, 'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--alm-text);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+a {
+  color: var(--alm-accent-strong);
+}
+
+// Tabular figures for all numeric data - keeps columns aligned.
+.mono,
+td.num,
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+// --- Reusable primitives --------------------------------------------------- //
+.alm-card {
+  background: var(--alm-surface);
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius);
+  box-shadow: var(--alm-shadow-sm);
+}
+
+.text-positive {
+  color: var(--alm-positive);
+}
+.text-negative {
+  color: var(--alm-negative);
+}
+.text-muted {
+  color: var(--alm-text-muted);
+}
+
+// --- Material overrides ---------------------------------------------------- //
+.mat-mdc-card {
+  border-radius: var(--alm-radius) !important;
+}
+
+.mdc-data-table__header-cell {
+  font-weight: 600 !important;
+  color: var(--alm-text-secondary) !important;
+}
+
+.mat-mdc-table {
+  background: transparent;
+}
+
+// --- Snackbar variants ----------------------------------------------------- //
+.snack-success {
+  --mdc-snackbar-container-color: #12855f;
+  --mat-snack-bar-button-color: #ffffff;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+}
+.snack-error {
+  --mdc-snackbar-container-color: #c0322c;
+  --mat-snack-bar-button-color: #ffffff;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+}
+.snack-info {
+  --mdc-snackbar-container-color: #1b4066;
+  --mat-snack-bar-button-color: #ffffff;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+}
+
+// --- Shared layout utilities ---------------------------------------------- //
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.cards-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.stack {
+  display: grid;
+  gap: 18px;
+}
+
+// --- Data tables ----------------------------------------------------------- //
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.data-table th,
+.data-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--alm-border);
+  white-space: nowrap;
+}
+.data-table thead th {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--alm-text-secondary);
+  background: var(--alm-surface-alt);
+  position: sticky;
+  top: 0;
+}
+.data-table td.num,
+.data-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.data-table tbody tr:hover {
+  background: var(--alm-surface-alt);
+}
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+
+// --- Registered entity list (cadastros) ----------------------------------- //
+// One register per row: title, inline metrics, actions; expandable detail below.
+.entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.entity-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--alm-surface);
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius);
+  box-shadow: var(--alm-shadow-sm);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  overflow: hidden;
+}
+.entity-card:hover {
+  box-shadow: var(--alm-shadow-md);
+  border-color: var(--alm-border-strong);
+}
+.entity-card.is-open {
+  border-color: var(--alm-accent);
+}
+.ec-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 16px;
+  flex-wrap: wrap;
+}
+.ec-row-sub {
+  padding: 0 16px 12px;
+  border-top: 1px solid var(--alm-border);
+  background: var(--alm-surface-alt);
+}
+.ec-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.ec-avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--alm-accent-strong);
+  background: #e8f0fa;
+  border: 1px solid #d3e2f3;
+}
+.ec-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ec-name strong {
+  font-size: 15px;
+  line-height: 1.2;
+}
+.ec-name .desc {
+  font-size: 12.5px;
+  color: var(--alm-text-muted);
+  margin-top: 2px;
+}
+.ec-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.ec-metrics {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+.ec-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 88px;
+}
+.ec-metric.emphasis .s-value {
+  font-size: 19px;
+  color: var(--alm-accent-strong);
+}
+.ec-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  margin-left: auto;
+}
+.s-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--alm-text-muted);
+  white-space: nowrap;
+}
+.s-value {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--alm-text);
+  white-space: nowrap;
+}
+.s-sub {
+  font-size: 12px;
+  color: var(--alm-text-secondary);
+}
+.ec-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius-sm);
+  background: transparent;
+  color: var(--alm-accent-strong);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ec-expand:hover {
+  background: var(--alm-surface-alt);
+}
+.ec-expand mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+.ec-detail {
+  border-top: 1px solid var(--alm-border);
+  padding: 12px 16px 14px;
+  background: var(--alm-surface-alt);
+}
+@media (max-width: 720px) {
+  .ec-row {
+    gap: 12px;
+  }
+  .ec-metrics {
+    width: 100%;
+    gap: 16px;
+  }
+  .ec-tools {
+    margin-left: 0;
+  }
+}
+
+// Pill/badge for statuses and tags.
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--alm-surface-alt);
+  color: var(--alm-text-secondary);
+  border: 1px solid var(--alm-border);
+}
+.pill.pos {
+  background: var(--alm-positive-soft);
+  color: #0c6a4a;
+  border-color: #bfe6d5;
+}
+.pill.neg {
+  background: var(--alm-negative-soft);
+  color: #a2302b;
+  border-color: #f1c4c1;
+}
+
+// --- Inline button spinners ------------------------------------------------ //
+// A `<mat-progress-spinner>` host defaults to `display: block`, so when placed
+// inside a button next to a label/icon it breaks onto its own line and stacks
+// above the text. Lay the button label out as a centered row and keep the
+// spinner inline so it sits beside the text instead.
+button:has(mat-progress-spinner) .mdc-button__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+button mat-progress-spinner,
+button mat-spinner {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+// User menu trigger: keep avatar, name and chevron on one row.
+button.user-btn .mdc-button__label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+// --- Scrollbars ------------------------------------------------------------ //
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #c2cedb;
+  border-radius: 8px;
+  border: 2px solid var(--alm-bg);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a9b8c9;
+}

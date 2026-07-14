@@ -1,0 +1,235 @@
+<alm-page-header
+  epic="Auditoria"
+  title="Relatórios e trilha de auditoria"
+  subtitle="Acompanhe o histórico de execuções e exporte um relatório PDF com os dados exibidos nesta página."
+>
+  <button matButton="outlined" (click)="load()" [disabled]="loading()">
+    <mat-icon>refresh</mat-icon> Atualizar
+  </button>
+  <button matButton="filled" (click)="exportPdf()" [disabled]="loading() || exporting() || !count()">
+    @if (exporting()) {
+      <mat-progress-spinner mode="indeterminate" diameter="20" />
+    } @else {
+      <mat-icon>picture_as_pdf</mat-icon>
+    }
+    Exportar PDF
+  </button>
+</alm-page-header>
+
+<alm-explainer title="Entenda esta área">
+  <p>
+    Centraliza a <strong>trilha de auditoria</strong> de todos os cálculos executados na plataforma
+    e permite exportar um <strong>relatório PDF</strong> com o mesmo conteúdo exibido aqui.
+  </p>
+  <p><strong>Exportar PDF</strong></p>
+  <ul>
+    <li>Gera um documento localmente no navegador, sem nova execução no servidor.</li>
+    <li>Inclui resumo, distribuição por tipo, histórico e trilha completa com detalhes disponíveis.</li>
+  </ul>
+  <p><strong>Trilha de auditoria</strong></p>
+  <ul>
+    <li>Registra tipo, data, usuário e versão das premissas de cada cálculo.</li>
+    <li>Expanda uma linha para ver gráficos e métricas da execução.</li>
+  </ul>
+</alm-explainer>
+
+@if (loading() && !count()) {
+  <alm-loading label="Carregando relatórios…" />
+} @else {
+  <div class="overview block">
+    <div class="metrics-col">
+      <alm-metric-card
+        label="Execuções registradas"
+        [value]="num(count(), 0)"
+        icon="history"
+        tone="accent"
+      />
+      <alm-metric-card
+        label="Tipos de cálculo"
+        [value]="num(kindCount(), 0)"
+        icon="category"
+      />
+      <alm-metric-card
+        label="Última execução"
+        [value]="summary()?.latest_run ? formatShortDate(summary()!.latest_run!.created_at) : '-'"
+        [hint]="summary()?.latest_run ? kindLabel(summary()!.latest_run!.kind) : ''"
+        icon="schedule"
+      />
+    </div>
+
+    @if (kindDonut().length) {
+      <alm-section-card
+        title="Distribuição por tipo"
+        subtitle="Volume de execuções registradas na trilha de auditoria."
+        class="donut-card"
+      >
+        <alm-donut-chart
+          [slices]="kindDonut()"
+          centerLabel="Total"
+          [centerValue]="num(count(), 0)"
+        />
+      </alm-section-card>
+    }
+  </div>
+
+  @if (surplusHistorySeries().length) {
+    <div class="cards-2 block">
+      <alm-section-card
+        title="Histórico de saldo patrimonial"
+        subtitle="Últimas execuções do dashboard (ordem cronológica)."
+      >
+        <alm-line-chart
+          [series]="surplusHistorySeries()"
+          [yFormat]="fmtCompact"
+          [showXLabels]="false"
+          [height]="220"
+        />
+      </alm-section-card>
+
+      <alm-section-card
+        title="Histórico de cobertura"
+        subtitle="Índice de cobertura (%) nas execuções do dashboard."
+      >
+        <alm-line-chart
+          [series]="fundingHistorySeries()"
+          [yFormat]="num"
+          [showXLabels]="false"
+          [height]="220"
+        />
+      </alm-section-card>
+    </div>
+  }
+
+  <alm-section-card
+    title="Trilha de auditoria"
+    [subtitle]="count() + ' execução(ões) - mais recentes primeiro'"
+    class="block"
+  >
+    @if (loading()) {
+      <alm-loading label="Carregando execuções…" />
+    } @else if (!count()) {
+      <alm-empty-state
+        icon="history"
+        title="Nenhuma execução registrada"
+        hint="Calcule o dashboard ou execute análises nos demais módulos para criar o primeiro registro."
+      />
+    } @else {
+      <div class="table-scroll">
+        <table class="data-table runs-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th class="num">#</th>
+              <th>Tipo</th>
+              <th class="num">Premissas</th>
+              <th class="num">Cobertura</th>
+              <th class="num">Saldo</th>
+              <th class="num">Dur. líquida</th>
+              <th>Gerado por</th>
+              <th>Data/hora</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of runs(); track r.id) {
+              <tr class="clickable" [class.expanded-row]="expanded() === r.id" (click)="toggle(r.id)">
+                <td>
+                  <mat-icon class="chev">{{
+                    expanded() === r.id ? 'expand_more' : 'chevron_right'
+                  }}</mat-icon>
+                </td>
+                <td class="num mono">{{ r.id }}</td>
+                <td>
+                  <span class="pill kind" [style.--kind-color]="kindBarColor(r.kind)">
+                    {{ kindLabel(r.kind) }}
+                  </span>
+                </td>
+                <td class="num">{{ r.assumption_version != null ? 'v' + r.assumption_version : '-' }}</td>
+                <td class="num">
+                  {{ metricsFor(r) ? pct(metricsFor(r)!.funding_ratio) : '-' }}
+                </td>
+                <td
+                  class="num"
+                  [class.text-negative]="(metricsFor(r)?.surplus ?? 0) < 0"
+                  [class.text-positive]="(metricsFor(r)?.surplus ?? 0) >= 0"
+                >
+                  {{ metricsFor(r) ? fmtCompact(metricsFor(r)!.surplus) : '-' }}
+                </td>
+                <td class="num">{{ metricsFor(r) ? num(metricsFor(r)!.net_duration, 2) : '-' }}</td>
+                <td>{{ r.created_by || '-' }}</td>
+                <td class="num">{{ formatDate(r.created_at) }}</td>
+              </tr>
+              @if (expanded() === r.id) {
+                <tr class="detail">
+                  <td colspan="9">
+                    @if (metricsFor(r); as m) {
+                      <div class="metrics-grid mini">
+                        <alm-metric-card
+                          label="Índice de cobertura"
+                          [value]="pct(m.funding_ratio)"
+                          [tone]="m.funding_ratio >= 1 ? 'positive' : 'negative'"
+                        />
+                        <alm-metric-card
+                          label="Saldo patrimonial"
+                          [value]="fmtCompact(m.surplus)"
+                          [tone]="m.surplus >= 0 ? 'positive' : 'negative'"
+                        />
+                        <alm-metric-card
+                          label="Duration líquida"
+                          [value]="yrs(m.net_duration)"
+                          tone="accent"
+                        />
+                        <alm-metric-card label="PV passivos" [value]="fmtCompact(m.liabilities_pv)" />
+                      </div>
+
+                      <div class="detail-cols">
+                        @if (surplusSeries(r).length) {
+                          <div>
+                            <h4>Sensibilidade do saldo patrimonial</h4>
+                            <alm-line-chart
+                              [series]="surplusSeries(r)"
+                              [xFormat]="shiftFmt"
+                              [yFormat]="fmtCompact"
+                              [height]="220"
+                            />
+                          </div>
+                        }
+                        @if (scenarioBars(r).length) {
+                          <div>
+                            <h4>Cenários adversos</h4>
+                            <alm-bar-chart
+                              [data]="scenarioBars(r)"
+                              [valueFormat]="fmtCompact"
+                              [height]="220"
+                            />
+                          </div>
+                        }
+                      </div>
+
+                      @if (balanceSeries(r).length) {
+                        <div class="detail-full">
+                          <h4>Ativos × passivos sob choques da curva</h4>
+                          <alm-line-chart
+                            [series]="balanceSeries(r)"
+                            [xFormat]="shiftFmt"
+                            [yFormat]="fmtCompact"
+                            [height]="220"
+                          />
+                        </div>
+                      }
+                    } @else {
+                      <p class="no-metrics">
+                        <mat-icon>info</mat-icon>
+                        Esta execução não possui métricas de balanço detalhadas. Consulte o módulo
+                        correspondente para repetir o cálculo.
+                      </p>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </alm-section-card>
+}

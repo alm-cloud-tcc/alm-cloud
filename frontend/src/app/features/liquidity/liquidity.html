@@ -1,0 +1,166 @@
+<alm-page-header
+  epic="Análise de risco"
+  title="Liquidez"
+  subtitle="Escada de liquidez: projeta as entradas de caixa dos ativos (cupons e vencimentos) contra as saídas de benefícios do passivo, período a período."
+/>
+
+<alm-explainer title="Entenda a escada de liquidez">
+  <p>
+    Compara, ano a ano, o que entra em caixa pelos ativos com o que sai em pagamento de benefícios,
+    para antecipar quando o plano pode ficar sem caixa.
+  </p>
+  <p><strong>Como interpretar</strong></p>
+  <ul>
+    <li><strong>Descasamento líquido</strong>: entradas menos saídas do período; negativo = déficit de caixa.</li>
+    <li><strong>Descasamento acumulado</strong>: soma dos descasamentos até o período; mostra a folga (ou o rombo) que se acumula.</li>
+    <li><strong>Cobertura</strong>: razão entre entradas e saídas do período; abaixo de 1,00 indica insuficiência.</li>
+    <li>Posições à vista (ações), sem fluxo agendado, não entram na escada temporal.</li>
+  </ul>
+</alm-explainer>
+
+@if (loadingCatalog()) {
+  <alm-loading label="Carregando catálogo…" />
+} @else {
+  <alm-section-card
+    title="Parâmetros da análise"
+    subtitle="Carteira de ativos, massa de passivos, premissas e horizonte de projeção."
+    class="block"
+  >
+    <div class="selectors">
+      <mat-form-field appearance="outline">
+        <mat-label>Carteira (ativos)</mat-label>
+        <mat-select [value]="portfolioId()" (selectionChange)="portfolioId.set($event.value); calculate()">
+          @for (p of portfolios(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Massa de passivos</mat-label>
+        <mat-select [value]="liabilityId()" (selectionChange)="liabilityId.set($event.value); calculate()">
+          @for (l of liabilities(); track l.id) {
+            <mat-option [value]="l.id">{{ liabilityLabel(l) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Premissas</mat-label>
+        <mat-select [value]="assumptionId()" (selectionChange)="assumptionId.set($event.value); calculate()">
+          @for (a of assumptions(); track a.id) {
+            <mat-option [value]="a.id">{{ a.name }} (v{{ a.version }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Horizonte</mat-label>
+        <mat-select [value]="horizon()" (selectionChange)="horizon.set($event.value); calculate()">
+          @for (h of horizons; track h) {
+            <mat-option [value]="h">{{ horizonLabel(h) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  </alm-section-card>
+
+  @if (calculating() && !ladder().length) {
+    <alm-loading label="Projetando a liquidez…" />
+  } @else if (ladder().length) {
+    @if (summary(); as s) {
+      <div class="metrics-grid block">
+        <alm-metric-card
+          label="Cobertura total"
+          [value]="ratioFmt(s.total_coverage_ratio)"
+          hint="Entradas ÷ saídas no horizonte"
+          icon="water_drop"
+        />
+        <alm-metric-card
+          label="Períodos com déficit"
+          [value]="'' + s.shortfall_periods"
+          [tone]="s.shortfall_periods > 0 ? 'negative' : 'positive'"
+          hint="Saídas maiores que entradas"
+          icon="warning"
+        />
+        <alm-metric-card
+          label="Primeiro ano deficitário"
+          [value]="s.first_shortfall_period == null ? '—' : periodFmt(s.first_shortfall_period)"
+          tone="accent"
+          hint="Quando o caixa fica negativo"
+          icon="event_busy"
+        />
+        <alm-metric-card
+          label="Cobertura mínima"
+          [value]="ratioFmt(s.min_coverage_ratio)"
+          hint="Pior período do horizonte"
+          icon="trending_down"
+        />
+      </div>
+    }
+
+    <alm-section-card
+      title="Descasamento acumulado"
+      subtitle="Soma dos descasamentos líquidos ao longo do tempo."
+      class="block"
+    >
+      <alm-line-chart
+        [series]="cumulativeSeries()"
+        [xFormat]="periodFmt"
+        [yFormat]="fmtCompact"
+        [maxXTicks]="12"
+      />
+    </alm-section-card>
+
+    <alm-section-card
+      title="Fluxo líquido por período"
+      subtitle="Entradas dos ativos menos saídas de benefícios, ano a ano."
+      class="block"
+    >
+      <div class="liq-grid">
+        <alm-bar-chart [data]="netBars()" [valueFormat]="fmtCompact" />
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th class="num">Entradas</th>
+                <th class="num">Saídas</th>
+                <th class="num">Líquido</th>
+                <th class="num">Acumulado</th>
+                <th class="num">Cobertura</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of ladder(); track r.period) {
+                <tr>
+                  <td>{{ periodFmt(r.period) }}</td>
+                  <td class="num">{{ fmt(r.inflows) }}</td>
+                  <td class="num">{{ fmt(r.outflows) }}</td>
+                  <td class="num" [class.text-negative]="r.net < 0" [class.text-positive]="r.net > 0">
+                    {{ fmt(r.net) }}
+                  </td>
+                  <td
+                    class="num"
+                    [class.text-negative]="r.cumulative_net < 0"
+                    [class.text-positive]="r.cumulative_net > 0"
+                  >
+                    {{ fmt(r.cumulative_net) }}
+                  </td>
+                  <td class="num">{{ ratioFmt(r.coverage_ratio) }}</td>
+                  <td [class.text-negative]="r.shortfall">{{ r.shortfall ? 'Déficit' : 'OK' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </alm-section-card>
+  } @else {
+    <alm-section-card title="Resultado">
+      <alm-empty-state
+        icon="water_drop"
+        title="Selecione carteira, passivo e premissas"
+        hint="Escolha os parâmetros para montar a escada de liquidez."
+      />
+    </alm-section-card>
+  }
+}

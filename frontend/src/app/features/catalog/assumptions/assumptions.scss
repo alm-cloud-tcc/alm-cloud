@@ -1,0 +1,128 @@
+:host {
+  display: block;
+}
+.mb {
+  margin-bottom: 18px;
+  display: block;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px 14px;
+}
+.col-2 {
+  grid-column: span 2;
+}
+.col-4 {
+  grid-column: span 4;
+}
+mat-form-field {
+  width: 100%;
+}
+.sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--alm-text-secondary);
+  margin: 12px 0 8px;
+}
+.preview-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--alm-text-secondary);
+  margin: 14px 0 10px;
+}
+.note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: var(--alm-surface-alt);
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius-sm);
+  font-size: 12.5px;
+  color: var(--alm-text-secondary);
+}
+.note mat-icon {
+  color: var(--alm-accent);
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.gen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.gen-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calc {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.preview {
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius-sm);
+  padding: 12px;
+  background: var(--alm-surface-alt);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.desc {
+  font-size: 12.5px;
+  color: var(--alm-text-muted);
+  margin-top: 2px;
+  white-space: normal;
+}
+.clickable {
+  cursor: pointer;
+}
+.chev {
+  color: var(--alm-text-muted);
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.inner thead th {
+  background: transparent;
+}
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .col-2,
+  .col-4 {
+    grid-column: span 2;
+  }
+  .calc,
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+}

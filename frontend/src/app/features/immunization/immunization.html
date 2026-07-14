@@ -1,0 +1,185 @@
+<alm-page-header
+  epic="Alocação de carteiras"
+  title="Imunização do saldo patrimonial (ALM)"
+  subtitle="Otimização orientada ao passivo: realoca os ativos para minimizar a variação do saldo patrimonial (ativo - passivo) diante de mudanças na curva de juros."
+/>
+
+<alm-explainer title="Entenda a imunização (LDI)">
+  <p>
+    Diferente de Markowitz (que minimiza a variância dos <strong>retornos dos ativos</strong>), a
+    imunização é <strong>orientada ao passivo</strong>: busca a alocação cujos ativos reagem à curva
+    de juros de forma parecida com os passivos, protegendo o <strong>saldo patrimonial</strong>.
+  </p>
+  <p><strong>Como funciona</strong></p>
+  <ul>
+    <li>
+      Reaplica o mesmo valor de ativos entre os instrumentos da carteira (soma dos pesos = 100%),
+      respeitando um <strong>limite máximo por ativo</strong>.
+    </li>
+    <li>
+      Minimiza a <strong>volatilidade do saldo</strong> sob um conjunto de choques da curva (nível
+      e inclinação), casando a sensibilidade dos ativos à dos passivos.
+    </li>
+  </ul>
+  <p><strong>Como interpretar</strong></p>
+  <ul>
+    <li>
+      <strong>Duration gap</strong> perto de zero indica um balanço mais imunizado a juros.
+    </li>
+    <li>
+      A <strong>volatilidade do saldo</strong> (após) menor que a (antes) mostra o ganho da
+      realocação frente à carteira atual.
+    </li>
+  </ul>
+</alm-explainer>
+
+@if (loadingCatalog()) {
+  <alm-loading label="Carregando catálogo…" />
+} @else {
+  <alm-section-card
+    title="Parâmetros da análise"
+    subtitle="Carteira de ativos, massa de passivos, premissas e restrição de concentração."
+    class="block"
+  >
+    <div class="selectors">
+      <mat-form-field appearance="outline">
+        <mat-label>Carteira (ativos)</mat-label>
+        <mat-select [value]="portfolioId()" (selectionChange)="portfolioId.set($event.value); optimize()">
+          @for (p of portfolios(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Massa de passivos</mat-label>
+        <mat-select [value]="liabilityId()" (selectionChange)="liabilityId.set($event.value); optimize()">
+          @for (l of liabilities(); track l.id) {
+            <mat-option [value]="l.id">{{ liabilityLabel(l) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Premissas</mat-label>
+        <mat-select [value]="assumptionId()" (selectionChange)="assumptionId.set($event.value); optimize()">
+          @for (a of assumptions(); track a.id) {
+            <mat-option [value]="a.id">{{ a.name }} (v{{ a.version }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <div class="mw-row">
+      <div class="c-field">
+        <label class="fl">Limite máx. por ativo (%)</label>
+        <input
+          type="number"
+          step="5"
+          placeholder="sem limite"
+          [ngModel]="maxWeight()"
+          (ngModelChange)="maxWeight.set($event === null || $event === '' ? null : +$event)"
+          (change)="optimize()"
+        />
+      </div>
+    </div>
+  </alm-section-card>
+
+  @if (calculating() && !result()) {
+    <alm-loading label="Imunizando…" />
+  } @else if (result(); as res) {
+    <div class="metrics-grid block">
+      <alm-metric-card
+        label="Volatilidade do saldo (antes)"
+        [value]="fmtCompact(res.surplus_volatility_before)"
+        hint="Desvio do saldo sob choques da curva"
+        icon="ssid_chart"
+      />
+      <alm-metric-card
+        label="Volatilidade do saldo (após)"
+        [value]="fmtCompact(res.surplus_volatility_after)"
+        tone="positive"
+        [hint]="'Redução de ' + num(volReductionPct(), 1) + '%'"
+        icon="shield"
+      />
+      <alm-metric-card
+        label="Duration gap (antes → após)"
+        [value]="num(res.duration_gap_before, 2) + ' → ' + num(res.duration_gap_after, 2)"
+        tone="accent"
+        hint="Mais perto de zero = mais imunizado"
+        icon="compare_arrows"
+      />
+      <alm-metric-card
+        label="Índice de cobertura"
+        [value]="num(res.funding_ratio * 100, 1) + '%'"
+        [tone]="res.funding_ratio >= 1 ? 'positive' : 'negative'"
+        hint="PV ativos ÷ PV passivos"
+        icon="verified"
+      />
+    </div>
+
+    <div class="cards-2 block">
+      <alm-section-card
+        title="Alocação atual"
+        subtitle="Pesos por valor presente na carteira cadastrada."
+      >
+        <alm-bar-chart [data]="currentWeightBars()" [valueFormat]="pctFmt" />
+      </alm-section-card>
+      <alm-section-card
+        title="Alocação imunizante"
+        subtitle="Pesos que minimizam a volatilidade do saldo."
+      >
+        <alm-bar-chart [data]="optimalWeightBars()" [valueFormat]="pctFmt" />
+      </alm-section-card>
+    </div>
+
+    <alm-section-card
+      title="Detalhe por ativo"
+      subtitle="Duration, valor presente e realocação sugerida (atual → imunizante)."
+      class="block"
+    >
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Ativo</th>
+              <th class="num">Duration</th>
+              <th class="num">Valor presente</th>
+              <th class="num">Peso atual</th>
+              <th class="num">Peso imunizante</th>
+              <th class="num">Δ peso</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of res.assets; track a.name) {
+              <tr>
+                <td>{{ a.name }}</td>
+                <td class="num">{{ yrs(a.duration) }}</td>
+                <td class="num">{{ fmt(a.present_value) }}</td>
+                <td class="num">{{ num(a.current_weight * 100, 1) }}%</td>
+                <td class="num">{{ num(a.optimal_weight * 100, 1) }}%</td>
+                <td
+                  class="num"
+                  [class.text-negative]="a.optimal_weight - a.current_weight < 0"
+                  [class.text-positive]="a.optimal_weight - a.current_weight > 0"
+                >
+                  {{ num((a.optimal_weight - a.current_weight) * 100, 1) }} p.p.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="foot">
+        <mat-icon>info</mat-icon>
+        Duration do passivo: {{ yrs(res.liabilities_duration) }} · Duration dos ativos:
+        {{ yrs(res.assets_duration_before) }} → {{ yrs(res.assets_duration_after) }}
+      </p>
+      @if (!res.success) {
+        <p class="warn"><mat-icon>warning</mat-icon>{{ res.message }}</p>
+      }
+    </alm-section-card>
+  } @else {
+    <alm-section-card title="Resultado">
+      <alm-empty-state icon="shield" title="Selecione carteira, passivo e premissas" />
+    </alm-section-card>
+  }
+}

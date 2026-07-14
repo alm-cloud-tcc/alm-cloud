@@ -1,0 +1,90 @@
+<mat-sidenav-container class="shell">
+  <mat-sidenav
+    class="drawer"
+    [mode]="mode()"
+    [opened]="opened()"
+    [fixedInViewport]="isHandset()"
+    (closedStart)="opened.set(false)"
+  >
+    <div class="brand">
+      <img
+        class="brand-mark"
+        src="logo-alm-mark.png"
+        width="40"
+        height="40"
+        alt=""
+        aria-hidden="true"
+      />
+      <div class="brand-text">
+        <span class="name">ALM</span>
+        <span class="sub">EFPC · Plano BD</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      @for (group of nav; track group.title) {
+        <div class="group">
+          <p class="group-title">{{ group.title }}</p>
+          @for (item of group.items; track item.link) {
+            <a
+              class="item"
+              [routerLink]="item.link"
+              routerLinkActive="active"
+              (click)="onNavigate()"
+            >
+              <mat-icon>{{ item.icon }}</mat-icon>
+              <span class="label">{{ item.label }}</span>
+              @if (item.tag) {
+                <span class="tag">{{ item.tag }}</span>
+              }
+            </a>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="drawer-foot">
+      <p class="muted">Gestão de ativos e passivos</p>
+    </div>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="content">
+    <mat-toolbar class="topbar">
+      <button matIconButton (click)="toggle()" aria-label="Alternar menu">
+        <mat-icon>menu</mat-icon>
+      </button>
+
+      <span class="topbar-title">Gestão de Ativos e Passivos</span>
+      <span class="spacer"></span>
+
+      @if (user(); as u) {
+        <button matButton class="user-btn" [matMenuTriggerFor]="userMenu">
+          <span class="avatar">{{ initials() }}</span>
+          <span class="user-meta">
+            <span class="user-name">{{ u.full_name || u.email }}</span>
+            <span class="user-role">{{ roleLabel() }}</span>
+          </span>
+          <mat-icon>expand_more</mat-icon>
+        </button>
+        <mat-menu #userMenu="matMenu" xPosition="before">
+          <div class="menu-head">
+            <p class="mh-name">{{ u.full_name || 'Usuário' }}</p>
+            <p class="mh-email">{{ u.email }}</p>
+          </div>
+          <button mat-menu-item disabled>
+            <mat-icon>badge</mat-icon>
+            <span>{{ roleLabel() }}</span>
+          </button>
+          <button mat-menu-item (click)="logout()">
+            <mat-icon>logout</mat-icon>
+            <span>Sair</span>
+          </button>
+        </mat-menu>
+      }
+    </mat-toolbar>
+
+    <main class="page">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

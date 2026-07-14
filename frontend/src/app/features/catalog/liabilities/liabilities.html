@@ -1,0 +1,250 @@
+<alm-page-header
+  epic="Cadastros"
+  title="Massas de passivos"
+  subtitle="Calculadora de obrigações de um plano BD: informe quantos beneficiários e o benefício médio, e veja a projeção do fluxo de pagamentos em tempo real."
+>
+  @if (canWrite()) {
+    <button matButton="filled" (click)="toggleForm()">
+      <mat-icon>{{ showForm() ? 'close' : 'add' }}</mat-icon>
+      {{ showForm() ? 'Cancelar' : 'Nova massa' }}
+    </button>
+  }
+</alm-page-header>
+
+<alm-explainer title="Entenda a massa de passivos">
+  <p>
+    O passivo de um plano BD é o compromisso de pagar benefícios ao longo do tempo. Aqui você o
+    modela de forma intuitiva: <strong>quantos beneficiários</strong> e o <strong>benefício médio
+    anual</strong> de cada um.
+  </p>
+  <p><strong>Como é calculado</strong></p>
+  <ul>
+    <li><strong>Pagamento anual (base)</strong> = nº de beneficiários × benefício médio anual.</li>
+    <li>
+      O valor cresce a cada ano pelo <strong>crescimento</strong> informado (reajuste), compondo com
+      a inflação na pré-visualização.
+    </li>
+    <li>
+      <strong>Valor presente (VP)</strong>: soma dos benefícios trazidos a hoje pela taxa de
+      desconto - quanto o plano precisaria ter hoje para honrar tudo.
+    </li>
+    <li>
+      <strong>Duration (Macaulay)</strong>: prazo médio das obrigações, em anos; indica a
+      sensibilidade do passivo a juros.
+    </li>
+  </ul>
+  <p><strong>Importante</strong></p>
+  <ul>
+    <li>
+      Os anos da projeção são <strong>relativos à data de hoje</strong> (1 = daqui a 1 ano) - não
+      use ano-calendário como 2026.
+    </li>
+    <li>
+      “Dinheiro em caixa” do fundo é o <strong>ativo</strong> (a carteira) - não entra aqui; a
+      comparação ativo × passivo aparece no Dashboard.
+    </li>
+    <li>Inflação e taxa de desconto são apenas para esta prévia; as análises usam as premissas salvas.</li>
+  </ul>
+</alm-explainer>
+
+@if (showForm()) {
+  <alm-section-card
+    [title]="editingId() ? 'Editar massa de passivos' : 'Calculadora de massa de passivos'"
+    class="mb"
+  >
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="calc">
+        <!-- Inputs -->
+        <div class="inputs">
+          <div class="grid">
+            <mat-form-field appearance="outline" class="col-2">
+              <mat-label>Nome da massa</mat-label>
+              <input matInput formControlName="name" placeholder="Ex.: Massa de assistidos BD" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="col-2">
+              <mat-label>Descrição (opcional)</mat-label>
+              <input matInput formControlName="description" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Nº de beneficiários</mat-label>
+              <input matInput type="number" formControlName="participants" step="1" min="1" />
+              <mat-hint>Quantos assistidos recebem benefício</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Benefício médio (R$/ano)</mat-label>
+              <input matInput type="number" formControlName="avg_benefit" step="1000" />
+              <mat-hint>Valor médio anual por beneficiário</mat-hint>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Ano inicial (relativo)</mat-label>
+              <input matInput type="number" formControlName="start_year" step="1" />
+              <mat-hint>Anos a partir de hoje - ex.: 1 (não use 2026)</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Ano final (relativo)</mat-label>
+              <input matInput type="number" formControlName="end_year" step="1" />
+              <mat-hint>Horizonte em anos - ex.: 25 ou 40</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Crescimento (% a.a.)</mat-label>
+              <input matInput type="number" formControlName="growth_rate" step="0.5" />
+              <mat-hint>Reajuste real do benefício</mat-hint>
+            </mat-form-field>
+          </div>
+
+          <h4 class="preview-title">Premissas de pré-visualização</h4>
+          <p class="note">
+            <mat-icon>info</mat-icon>
+            Inflação e taxa de desconto são usadas apenas para esta prévia. As análises reais usam
+            a curva e a inflação do conjunto de premissas selecionado.
+          </p>
+          <div class="grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Inflação (% a.a.)</mat-label>
+              <input matInput type="number" formControlName="inflation" step="0.5" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Taxa de desconto (% a.a.)</mat-label>
+              <input matInput type="number" formControlName="discount_rate" step="0.5" />
+            </mat-form-field>
+          </div>
+        </div>
+
+        <!-- Live results -->
+        <div class="preview">
+          @if (projection(); as p) {
+            <div class="derived">
+              Pagamento anual (base) =
+              <strong>{{ num(form.getRawValue().participants || 0, 0) }}</strong> beneficiários ×
+              <strong>{{ fmt(form.getRawValue().avg_benefit || 0) }}</strong> =
+              <strong>{{ fmt(p.annualPayment) }}/ano</strong>
+            </div>
+            <div class="tiles">
+              <alm-metric-card label="Anos de pagamento" [value]="num(p.count, 0)" icon="event" />
+              <alm-metric-card
+                label="Obrigação nominal"
+                [value]="fmtCompact(p.totalNominal)"
+                icon="functions"
+                hint="Soma dos benefícios"
+              />
+              <alm-metric-card
+                label="Valor presente (VP)"
+                [value]="fmtCompact(p.totalPv)"
+                tone="accent"
+                icon="account_balance"
+                hint="Descontado à taxa informada"
+              />
+              <alm-metric-card
+                label="Pico anual"
+                [value]="fmtCompact(p.peak)"
+                icon="trending_up"
+                [hint]="'no ano ' + p.peakYear"
+              />
+              <alm-metric-card
+                label="Duration (Macaulay)"
+                [value]="yrs(p.duration)"
+                icon="timeline"
+                hint="Prazo médio das obrigações"
+              />
+            </div>
+
+            <h4 class="preview-title">Projeção do fluxo de benefícios</h4>
+            @if (p.years.length) {
+              <alm-line-chart [series]="cashflowSeries()" [yFormat]="fmtCompact" [height]="220" />
+            } @else {
+              <alm-empty-state icon="calculate" title="Informe os dados para ver a projeção" />
+            }
+          }
+        </div>
+      </div>
+
+      <div class="actions">
+        <button matButton type="button" (click)="toggleForm()">Cancelar</button>
+        <button matButton="filled" type="submit" [disabled]="saving()">
+          @if (saving()) {
+            <mat-progress-spinner mode="indeterminate" diameter="20" />
+          } @else {
+            {{ editingId() ? 'Salvar alterações' : 'Salvar massa' }}
+          }
+        </button>
+      </div>
+    </form>
+  </alm-section-card>
+}
+
+<alm-section-card
+  title="Massas cadastradas"
+  [subtitle]="liabilities().length + ' massa(s) de passivos'"
+>
+  @if (loading()) {
+    <alm-loading label="Carregando passivos…" />
+  } @else if (!liabilities().length) {
+    <alm-empty-state
+      icon="groups"
+      title="Nenhuma massa cadastrada"
+      hint="Use a calculadora para projetar e salvar uma coorte de benefícios do plano."
+    />
+  } @else {
+    <div class="entity-list">
+      @for (l of liabilities(); track l.id) {
+        <article class="entity-card">
+          <div class="ec-row">
+            <div class="ec-title">
+              <mat-icon class="ec-avatar">groups</mat-icon>
+              <div class="ec-name">
+                <strong>{{ l.name }}</strong>
+                @if (l.description) {
+                  <span class="desc">{{ l.description }}</span>
+                }
+              </div>
+            </div>
+
+            <div class="ec-metrics">
+              <div class="ec-metric emphasis">
+                <span class="s-label">Pagamento anual (base)</span>
+                <span class="s-value">{{ fmt(l.annual_payment) }}</span>
+                <span class="s-sub">
+                  @if (l.participants != null && l.avg_benefit != null) {
+                    {{ num(l.participants, 0) }} beneficiários × {{ fmt(l.avg_benefit) }}
+                  } @else {
+                    Ano {{ l.start_year }}–{{ l.end_year }}
+                  }
+                </span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Período</span>
+                <span class="s-value">{{ payoutYears(l) }} anos</span>
+                <span class="s-sub">Ano {{ l.start_year }}–{{ l.end_year }}</span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Crescimento</span>
+                <span class="s-value">{{ pct(l.growth_rate * 100) }}</span>
+              </div>
+              <div class="ec-metric">
+                <span class="s-label">Obrigação nominal</span>
+                <span class="s-value">{{ fmtCompact(nominalTotal(l)) }}</span>
+              </div>
+            </div>
+
+            @if (canWrite() || canDelete()) {
+              <div class="ec-tools">
+                @if (canWrite()) {
+                  <button matIconButton (click)="edit(l)" aria-label="Editar" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+                @if (canDelete()) {
+                  <button matIconButton (click)="delete(l)" aria-label="Excluir" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  }
+</alm-section-card>

@@ -1,0 +1,205 @@
+:host {
+  display: block;
+}
+.mb {
+  margin-bottom: 18px;
+  display: block;
+}
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 14px;
+}
+mat-form-field {
+  width: 100%;
+}
+.sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--alm-text-secondary);
+  margin: 16px 0 12px;
+}
+.muted {
+  color: var(--alm-text-muted);
+  font-size: 13px;
+  margin: 4px 0;
+}
+
+.market-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.market-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius-sm);
+  background: var(--alm-surface);
+  color: var(--alm-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.market-tabs .tab.active {
+  border-color: var(--alm-accent);
+  color: var(--alm-accent-strong);
+  background: var(--alm-surface-alt);
+  font-weight: 600;
+}
+.market-tabs .tab mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.search-bar {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.search-bar .grow {
+  flex: 1;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+.result-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--alm-border);
+  border-radius: var(--alm-radius-sm);
+}
+.result-row .r-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.result-row .r-sub {
+  font-size: 12px;
+  color: var(--alm-text-muted);
+}
+.result-row .r-price {
+  font-variant-numeric: tabular-nums;
+  color: var(--alm-text-secondary);
+  font-size: 13px;
+}
+
+.qty {
+  width: 110px;
+  border: 1px solid var(--alm-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.qty:focus {
+  outline: none;
+  border-color: var(--alm-accent);
+  box-shadow: 0 0 0 2px rgba(46, 111, 176, 0.15);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.desc {
+  font-size: 12.5px;
+  color: var(--alm-text-muted);
+  margin-top: 2px;
+  white-space: normal;
+}
+.clickable {
+  cursor: pointer;
+}
+.chev {
+  color: var(--alm-text-muted);
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+.inner {
+  font-size: 12.5px;
+}
+.inner thead th {
+  background: transparent;
+}
+
+// --- Portfolio-specific: fixed income vs equity composition bar ----------- //
+.ec-row-sub .ec-compo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+.ec-compo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ec-compo .bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--alm-c2);
+}
+.ec-compo .seg {
+  display: block;
+  height: 100%;
+}
+.ec-compo .seg.fi {
+  width: var(--fi, 0%);
+  background: var(--alm-c1);
+}
+.ec-compo .seg.eq {
+  flex: 1;
+  background: var(--alm-c2);
+}
+.ec-compo .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--alm-text-secondary);
+}
+.ec-compo .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.ec-compo .dot.fi {
+  background: var(--alm-c1);
+}
+.ec-compo .dot.eq {
+  background: var(--alm-c2);
+}
+
+@media (max-width: 860px) {
+  .row2 {
+    grid-template-columns: 1fr;
+  }
+  .result-row {
+    grid-template-columns: 1fr auto;
+  }
+}

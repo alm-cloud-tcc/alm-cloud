@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars for local runs. Do not commit terraform.tfvars.
+# In GitHub Actions, the same values are injected via secrets / repository variables.
+
+project_id          = "your-gcp-project-id"
+backend_image       = "southamerica-east1-docker.pkg.dev/your-gcp-project-id/tcc-alm/backend:latest"
+frontend_image      = "southamerica-east1-docker.pkg.dev/your-gcp-project-id/tcc-alm/frontend:latest"
+seed_admin_password = "change-this-password"
+
+# Optional
+# google_client_id = ""
+# brapi_token      = ""
+# cors_origins     = ["https://your-frontend-url.run.app"]

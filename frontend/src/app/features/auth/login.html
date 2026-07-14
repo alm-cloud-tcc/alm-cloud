@@ -1,0 +1,96 @@
+<div class="auth">
+  <aside class="hero">
+    <div class="hero-inner">
+      <div class="brand">
+        <img
+          class="brand-logo"
+          src="logo-alm-light.png"
+          width="280"
+          height="125"
+          alt="ALM — Asset & Liability Management"
+        />
+      </div>
+      <h1>Gestão de Ativos e Passivos para EFPC</h1>
+      <p class="lead">
+        Plataforma de análise de risco para planos de Benefício Definido: risco de taxa de juros,
+        cenários adversos, otimização de carteiras e relatórios auditáveis.
+      </p>
+      <ul class="feats">
+        <li><span class="e">✓</span> Duration, convexidade e sensibilidade da curva</li>
+        <li><span class="e">✓</span> Sensibilidade à SELIC e cenários adversos</li>
+        <li><span class="e">✓</span> Otimização média-variância de Markowitz</li>
+        <li><span class="e">✓</span> Dashboard consolidado e relatório em PDF</li>
+      </ul>
+    </div>
+  </aside>
+
+  <section class="panel">
+    <form class="card" [formGroup]="form" (ngSubmit)="submit()">
+      <img
+        class="panel-logo"
+        src="logo-alm-light.png"
+        width="200"
+        height="89"
+        alt="ALM — Asset & Liability Management"
+      />
+      <h2>Entrar</h2>
+      <p class="hint">Acesse o painel administrativo com suas credenciais.</p>
+
+      @if (error()) {
+        <div class="alert" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error() }}</span>
+        </div>
+      }
+
+      <mat-form-field appearance="outline">
+        <mat-label>E-mail</mat-label>
+        <input matInput type="email" formControlName="email" autocomplete="username" />
+        <mat-icon matSuffix>mail</mat-icon>
+        @if (form.controls.email.hasError('required') && form.controls.email.touched) {
+          <mat-error>Informe o e-mail.</mat-error>
+        }
+        @if (form.controls.email.hasError('email')) {
+          <mat-error>E-mail inválido.</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Senha</mat-label>
+        <input
+          matInput
+          [type]="hidePassword() ? 'password' : 'text'"
+          formControlName="password"
+          autocomplete="current-password"
+        />
+        <button
+          matIconButton
+          matSuffix
+          type="button"
+          (click)="hidePassword.set(!hidePassword())"
+          [attr.aria-label]="hidePassword() ? 'Mostrar senha' : 'Ocultar senha'"
+        >
+          <mat-icon>{{ hidePassword() ? 'visibility' : 'visibility_off' }}</mat-icon>
+        </button>
+        @if (form.controls.password.hasError('required') && form.controls.password.touched) {
+          <mat-error>Informe a senha.</mat-error>
+        }
+      </mat-form-field>
+
+      <button matButton="filled" type="submit" class="submit" [disabled]="loading()">
+        @if (loading()) {
+          <mat-progress-spinner mode="indeterminate" diameter="20" />
+        } @else {
+          Entrar
+        }
+      </button>
+
+      @if (googleEnabled()) {
+        <div class="divider"><span>ou</span></div>
+        <div class="google">
+          <div #googleBtn class="gbtn"></div>
+        </div>
+      }
+    </form>
+  </section>
+</div>

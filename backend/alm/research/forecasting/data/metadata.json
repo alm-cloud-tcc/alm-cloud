@@ -1,0 +1,25 @@
+{
+  "collected_at": "2026-07-13T18:10:18.069546+00:00",
+  "tickers": [
+    "VALE3",
+    "PETR4",
+    "PRIO3",
+    "ITUB4",
+    "BBDC4",
+    "BBAS3",
+    "B3SA3",
+    "WEGE3",
+    "ABEV3"
+  ],
+  "period": "10y",
+  "price_start": "2016-07-13",
+  "price_end": "2026-07-13",
+  "n_price_dates": 2491,
+  "macro_start": "2016-07-01",
+  "macro_end": "2026-07-13",
+  "sources": {
+    "equities": "Yahoo Finance (yfinance), closes ajustados",
+    "selic": "Bacen SGS 432",
+    "ipca": "Bacen SGS 433"
+  }
+}

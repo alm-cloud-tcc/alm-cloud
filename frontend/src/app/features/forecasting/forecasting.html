@@ -1,0 +1,288 @@
+<alm-page-header
+  epic="Modelos preditivos"
+  title="Avaliação de modelos preditivos"
+  subtitle="Estudo comparativo de previsão de retorno dos ativos, com interpretabilidade e previsão por ativo."
+>
+  @if (canRegenerate) {
+    <button matButton="filled" (click)="regenerate()" [disabled]="running()">
+      @if (running()) {
+        <mat-progress-spinner mode="indeterminate" diameter="20" />
+      } @else {
+        <mat-icon>refresh</mat-icon>
+      }
+      {{ running() ? 'Gerando…' : 'Gerar nova versão' }}
+    </button>
+  }
+</alm-page-header>
+
+<alm-explainer title="O que é esta tela e como lê-la">
+  <p>
+    Compara modelos que tentam prever o retorno dos ativos da carteira em dois horizontes
+    (1 e 5 pregões). O previsor <strong>ingênuo</strong> (passeio aleatório: “o melhor palpite é
+    zero”) é a referência: o objetivo é ver se algum modelo o supera de forma consistente.
+    Tudo é avaliado fora da amostra, com validação temporal <em>walk-forward</em> (treina no
+    passado e testa no futuro, em várias dobras).
+  </p>
+  <p><strong>Métricas de erro e acerto</strong></p>
+  <ul>
+    <li>
+      <strong>RMSE</strong> (<em>Root Mean Squared Error</em>): raiz do erro quadrático médio
+      sobre o retorno. Penaliza erros grandes. <strong>Menor é melhor</strong>.
+    </li>
+    <li>
+      <strong>MAE</strong> (<em>Mean Absolute Error</em>): erro absoluto médio sobre o retorno.
+      Mais robusto a outliers que o RMSE. <strong>Menor é melhor</strong>.
+    </li>
+    <li>
+      <strong>R²</strong> (coeficiente de determinação): fração da variância do retorno
+      explicada pelo modelo. Em séries de retorno, valores negativos são comuns (pior que
+      prever a média). <strong>Maior é melhor</strong> (o ideal seria próximo de 1).
+    </li>
+    <li>
+      <strong>MAPE</strong> (<em>Mean Absolute Percentage Error</em>): erro percentual médio
+      sobre o <em>preço</em> reconstruído a partir do retorno previsto.
+      <strong>Menor é melhor</strong>.
+    </li>
+    <li>
+      <strong>Acurácia direcional</strong>: percentual de vezes em que o modelo acerta o
+      <em>sinal</em> do retorno (alta vs. baixa), não o tamanho. <strong>Maior é melhor</strong>
+      (50% ≈ moeda; acima disso indica alguma habilidade direcional).
+    </li>
+    <li>
+      <strong>Robustez (σ RMSE)</strong>: desvio-padrão do RMSE entre as dobras
+      <em>walk-forward</em>. Mede estabilidade do desempenho.
+      <strong>Menor é melhor</strong> (resultado mais estável).
+    </li>
+    <li>
+      <strong>p (DM vs ingênuo)</strong>: valor-p do teste de Diebold–Mariano contra o
+      previsor ingênuo. Indica se a diferença de erro é estatisticamente significativa.
+      Em geral, <strong>p &lt; 0,05</strong> sugere superioridade relevante ao ingênuo
+      (quando o RMSE do modelo também é menor).
+    </li>
+  </ul>
+  <p><strong>Como interpretar o restante da tela</strong></p>
+  <ul>
+    <li>
+      <strong>SHAP</strong> (<em>SHapley Additive Explanations</em>): contribuição média
+      absoluta de cada atributo na previsão do XGBoost. Barras maiores = fator mais
+      influente (não é “melhor” ou “pior”, só importância).
+    </li>
+    <li>
+      <strong>Sensibilidade</strong>: amplitude da previsão quando um atributo varia do
+      percentil 10 ao 90 (demais na mediana). Maior amplitude = atributo mais impactante.
+    </li>
+    <li>
+      As previsões por ativo são ilustrativas e <strong>não constituem recomendação de
+      investimento</strong>.
+    </li>
+  </ul>
+</alm-explainer>
+
+@if (loading()) {
+  <alm-loading label="Carregando resultados…" />
+} @else if (results(); as res) {
+  <div class="tiles">
+    <alm-metric-card
+      label="Gerado em"
+      [value]="res.generated_at.slice(0, 10)"
+      icon="event"
+      hint="Última execução do estudo"
+    />
+    <alm-metric-card
+      label="Janela de dados"
+      [value]="res.metadata.price_start + ' → ' + res.metadata.price_end"
+      icon="calendar_month"
+      [hint]="res.metadata.n_price_dates + ' pregões'"
+    />
+    <alm-metric-card
+      label="Ativos"
+      [value]="res.metadata.tickers.length.toString()"
+      icon="account_balance"
+      [hint]="res.metadata.tickers.join(', ')"
+    />
+    <alm-metric-card
+      label="Menor RMSE ({{ horizon() }}d)"
+      [value]="bestModel()"
+      icon="emoji_events"
+      tone="accent"
+      hint="Modelo mais preciso no horizonte"
+    />
+  </div>
+
+  <div class="hsel">
+    <span class="hsel-label">Horizonte:</span>
+    @for (h of horizons(); track h) {
+      <button
+        matButton="outlined"
+        class="hbtn"
+        [class.active]="horizon() === h"
+        (click)="setHorizon(h)"
+      >
+        {{ h }} {{ h === 1 ? 'dia' : 'dias' }}
+      </button>
+    }
+  </div>
+
+  <alm-section-card
+    title="Desempenho comparativo"
+    subtitle="RMSE do retorno por modelo (menor é melhor)"
+  >
+    <alm-bar-chart [data]="rmseBars()" [height]="280" [valueFormat]="rmseFormat" />
+    @if (naiveRmse(); as nr) {
+      <p class="foot">
+        Referência do previsor ingênuo: RMSE {{ num(nr, 4) }}. Modelos com RMSE acima desse valor
+        não superam o passeio aleatório.
+      </p>
+    }
+  </alm-section-card>
+
+  <alm-section-card title="Métricas por modelo" subtitle="Horizonte de {{ horizon() }} pregão(ões)">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Modelo</th>
+            <th class="num">RMSE</th>
+            <th class="num">MAE</th>
+            <th class="num">R²</th>
+            <th class="num">MAPE</th>
+            <th class="num">Acurácia direc.</th>
+            <th class="num">Robustez (σ RMSE)</th>
+            <th class="num">Treino (s)</th>
+            <th class="num">Inferência (s)</th>
+            <th class="num">p (DM vs ingênuo)</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of metrics(); track m.model) {
+            <tr [class.best]="m.model === bestModel()">
+              <td>{{ m.model }}</td>
+              <td class="num">{{ num(m.rmse, 4) }}</td>
+              <td class="num">{{ num(m.mae, 4) }}</td>
+              <td class="num">{{ num(m.r2, 4) }}</td>
+              <td class="num">{{ pctPoints(m.mape_price, 2) }}</td>
+              <td class="num">{{ pct(m.directional_accuracy, 1) }}</td>
+              <td class="num">{{ num(m.rmse_std_folds, 4) }}</td>
+              <td class="num">{{ num(m.train_seconds, 2) }}</td>
+              <td class="num">{{ num(m.infer_seconds, 3) }}</td>
+              <td class="num">
+                {{ m.dm_pvalue_vs_naive === null ? '—' : num(m.dm_pvalue_vs_naive, 3) }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </alm-section-card>
+
+  @if (selection().length) {
+    <alm-section-card
+      title="Seleção de atributos"
+      subtitle="Importância (Random Forest); linhas destacadas foram selecionadas"
+    >
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Atributo</th>
+              <th class="num">Importância (RF)</th>
+              <th class="num">F (ANOVA)</th>
+              <th class="num">Info. mútua</th>
+              <th>Selecionado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of selection(); track f.feature) {
+              <tr [class.best]="f.selected">
+                <td>{{ f.feature }}</td>
+                <td class="num">{{ num(f.rf_importance, 4) }}</td>
+                <td class="num">{{ f.f_score === null ? '—' : num(f.f_score, 1) }}</td>
+                <td class="num">{{ num(f.mutual_info, 4) }}</td>
+                <td>{{ f.selected ? 'Sim' : '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </alm-section-card>
+  }
+
+  <alm-section-card
+    title="Fatores mais influentes"
+    subtitle="Contribuição média absoluta (SHAP) sobre o XGBoost"
+  >
+    <div class="ranking">
+      @for (f of ranking(); track f.feature) {
+        <div class="rk-row">
+          <span class="rk-name">{{ f.feature }}</span>
+          <span class="rk-bar"><span class="rk-fill" [style.width.%]="f.width"></span></span>
+          <span class="rk-val">{{ num(f.mean_abs_shap, 5) }}</span>
+        </div>
+      }
+    </div>
+  </alm-section-card>
+
+  @if (sensitivity().length) {
+    <alm-section-card
+      title="Análise de sensibilidade"
+      subtitle="Amplitude da previsão sob variação p10–p90 de cada atributo (demais na mediana)"
+    >
+      <div class="ranking">
+        @for (s of sensitivity(); track s.feature) {
+          <div class="rk-row">
+            <span class="rk-name">{{ s.feature }}</span>
+            <span class="rk-bar"><span class="rk-fill sens" [style.width.%]="s.width"></span></span>
+            <span class="rk-val">{{ num(s.sensitivity_range, 5) }}</span>
+          </div>
+        }
+      </div>
+    </alm-section-card>
+  }
+
+  <alm-section-card title="Previsão mais recente por ativo" subtitle="Ilustrativa, não é recomendação">
+    <div actions class="model-pick">
+      <mat-form-field appearance="outline">
+        <mat-label>Modelo</mat-label>
+        <mat-select [value]="forecastModel()" (selectionChange)="forecastModel.set($event.value)">
+          @for (mo of models(); track mo) {
+            <mat-option [value]="mo">{{ mo }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ativo</th>
+            <th class="num">Preço base</th>
+            <th class="num">Retorno previsto ({{ horizon() }}d)</th>
+            <th class="num">Preço projetado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of forecast(); track r.asset) {
+            <tr>
+              <td>{{ r.asset }}</td>
+              <td class="num">{{ num(r.base_price, 2) }}</td>
+              <td
+                class="num"
+                [class.pos]="r.predicted_return > 0"
+                [class.neg]="r.predicted_return < 0"
+              >
+                {{ pct(r.predicted_return, 2) }}
+              </td>
+              <td class="num">{{ num(r.predicted_price, 2) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </alm-section-card>
+} @else {
+  <alm-empty-state
+    icon="query_stats"
+    title="Estudo ainda não gerado"
+    hint="Gere uma primeira versão para visualizar os resultados."
+  />
+}
